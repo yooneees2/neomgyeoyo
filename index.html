@@ -1096,7 +1096,7 @@ function voiceMake(){
   r.onerror=e=>{
     if(e.error==='aborted'&&S.voice&&V.mode==='auto'&&performance.now()-V.t0<1500){ // 마이크가 켜지자마자 꺼지는 일이 반복되면 Chrome 음성 인식을 포기하고 기기 안에서 직접 들어요
       const n=performance.now(); V.quick=V.quick.filter(t=>n-t<6000); V.quick.push(n);
-      if(V.quick.length>=3){V.quick=[];voiceSwitchLocal('Chrome 음성 인식이 계속 꺼져서, 이 기기 안에서 직접 듣는 방식으로 바꿔요. 처음 한 번 약 40MB를 내려받아요');return}
+      if(V.quick.length>=3){V.quick=[];voiceSwitchLocal('Chrome 음성 인식이 계속 꺼져서, 이 기기 안에서 직접 듣는 방식으로 바꿔요. 처음 한 번 약 60MB를 내려받아요');return}
     }
     V.ev={'no-speech':'소리가 안 들려요 (마이크 소리가 너무 작거나 다른 마이크가 선택됐을 수 있어요)','network':'음성 인식 서버에 연결 안 됨','audio-capture':'마이크를 찾지 못함','not-allowed':'마이크 권한 없음','service-not-allowed':'이 브라우저는 음성 인식을 막고 있음','language-not-supported':'한국어 인식 불가'}[e.error]||('오류: '+e.error); voiceStat();
     if(e.error==='audio-capture'){toast('마이크를 찾지 못했어요. 마이크 연결과 브라우저 설정을 확인해 주세요',4500)}
@@ -1135,8 +1135,12 @@ async function localLoad(){
   LV.load=true;LV.pct=0;voiceStat();
   try{
     const m=await import(AI_URL); m.env.allowLocalModels=false; const files={};
-    const o={dtype:'q8',progress_callback:p=>{if(p&&p.file&&p.total){files[p.file]={l:p.loaded||0,t:p.total};let l=0,t=0;for(const k in files){l+=files[k].l;t+=files[k].t}LV.pct=t?Math.round(l/t*100):0;voiceStat()}}};
-    LV.pipe=await m.pipeline('automatic-speech-recognition',WH_MODEL,o);
+    const cb={progress_callback:p=>{if(p&&p.file&&p.total){files[p.file]={l:p.loaded||0,t:p.total};let l=0,t=0;for(const k in files){l+=files[k].l;t+=files[k].t}LV.pct=t?Math.round(l/t*100):0;voiceStat()}}};
+    const warm=new Float32Array(8000);
+    if(navigator.gpu){ // 그래픽 칩(WebGPU)이 있으면 훨씬 빨라요
+      try{const p=await m.pipeline('automatic-speech-recognition',WH_MODEL,{device:'webgpu',dtype:{encoder_model:'fp32',decoder_model_merged:'q4'},...cb}); await p(warm,{language:'korean',task:'transcribe',max_new_tokens:1}); LV.pipe=p}catch(e){console.warn('webgpu asr failed, using cpu',e);LV.pipe=null}
+    }
+    if(!LV.pipe){files={};LV.pipe=await m.pipeline('automatic-speech-recognition',WH_MODEL,{dtype:'q8',...cb})}
   }finally{LV.load=false}
   return LV.pipe;
 }
@@ -1157,7 +1161,7 @@ async function localStart(){
       const loud=rms>Math.max(0.015,floor*3.2);
       if(!inSeg){ floor=floor*0.97+rms*0.03; pre.push(fr); if(pre.length>2)pre.shift(); if(loud){inSeg=true;quiet=0;segPeak=mx;seg.length=0;pre.forEach(f=>seg.push(f));pre.length=0;seg.push(fr);V.ev='말소리가 들려요, 알아듣는 중…';voiceStat()} }
       else{ seg.push(fr); segPeak=Math.max(segPeak,mx); quiet=loud?0:quiet+dur; const len=seg.length*d.length/sr;
-        if(quiet>0.45||len>2.6){ inSeg=false; const n=seg.reduce((a,f)=>a+f.length,0), out=new Float32Array(n); let o=0; seg.forEach(f=>{out.set(f,o);o+=f.length}); seg.length=0; if(len-quiet>=0.15&&segPeak>0.04)localSeg(out); else{V.ev='소리 기다리는 중';voiceStat()} } }
+        if(quiet>0.35||len>2.6){ inSeg=false; const n=seg.reduce((a,f)=>a+f.length,0), out=new Float32Array(n); let o=0; seg.forEach(f=>{out.set(f,o);o+=f.length}); seg.length=0; if(len-quiet>=0.15&&segPeak>0.04)localSeg(out); else{V.ev='소리 기다리는 중';voiceStat()} } }
     };
     src.connect(node); node.connect(LV.ac.destination);
     V.alive=true; V.ev='소리 기다리는 중'; voiceStat();
@@ -1196,7 +1200,7 @@ function syncVoice(){
   $$('.mascot').forEach(m=>m.classList.toggle('listening',S.voice)); syncPill();
   $d('#dockVoice').classList.toggle('on',S.voice); $d('#dockVoiceTxt').textContent=S.voice?'듣는 중':'음성 켜기';
 }
-$d('#voiceMode').onclick=()=>{V.mode==='local'?voiceSwitchChrome():voiceSwitchLocal('이 기기 안에서 직접 듣는 방식으로 바꿔요. 처음 한 번 약 40MB를 내려받아요')};
+$d('#voiceMode').onclick=()=>{V.mode==='local'?voiceSwitchChrome():voiceSwitchLocal('이 기기 안에서 직접 듣는 방식으로 바꿔요. 처음 한 번 약 60MB를 내려받아요')};
 voiceModeBtn();
 $d('#dockVoice').onclick=()=>{const t=$('#tgVoice'); t.checked=!S.voice; t.dispatchEvent(new Event('change'))};
 $('#tgVoice').onchange=e=>{
