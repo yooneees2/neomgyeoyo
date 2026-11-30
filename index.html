@@ -1411,7 +1411,7 @@ window.addEventListener('unhandledrejection',e=>{const m=String((e.reason&&e.rea
 /* ---------- 코드 악보 / 키 바꾸기 ---------- */
 S.view='pdf'; S.tab='home'; S.prev=null; S.keyCache={}; S.fileKey={}; S.base=null; S.chordText=store.get('nm-chord',''); S.kIdx=0; S.kMinor=false; S.kOff=0; S.inst=0; S.capo=0;
 const NS=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'], NF=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
-const CH=/^([A-G])([#b]?)((?:maj|min|dim|aug|sus|add|m|M|\+|-|°|ø|\d|\(|\)|#|b)*)(?:\/([A-G])([#b]?))?$/;
+const CH=/^([A-G])([#b]?)((?:maj|min|dim|aug|sus|add|m|M|\+|-|−|°|ø|Δ|△|\d|\(|\)|#|b)*)(?:\/([A-G])([#b]?))?$/;
 const SAMPLE=`# 넘겨요 연습곡 (Key: C)
 [Verse]
 C             G
@@ -1450,14 +1450,33 @@ const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
 const shiftNow=()=>S.kOff+S.inst-S.capo;
 function flatsFor(sh){const t=((S.kIdx+sh)%12+12)%12, maj=S.kMinor?(t+3)%12:t;return[1,3,5,8,10,6].includes(maj)}
 const kname=(i,fl)=>(fl?NF:NS)[((i%12)+12)%12];
-function detectKey(){
-  const lines=S.chordText.split('\n');
-  for(const line of lines){
-    let tok=null;
-    if(isChordLine(line))tok=line.trim().split(/\s+/).find(x=>CH.test(x));
-    else{const m=line.match(/\[([^\]]+)\]/);if(m&&CH.test(m[1].trim()))tok=m[1].trim()}
-    if(tok){const m=tok.match(CH);S.kIdx=noteIdx(m[1],m[2]);S.kMinor=/^(m(?!aj)|min)/.test(m[3]);return}
+function guessKey(toks){ // 처음 코드만 보지 않고, 곡 전체 코드가 어느 조에 가장 잘 맞는지 점수로 골라요
+  const L=[];
+  for(const t of toks){const m=String(t).match(CH);if(m)L.push({r:noteIdx(m[1],m[2]),mi:/^(m(?!aj)|min)/.test(m[3]),dim:/dim|°|ø/.test(m[3]),d7:/^7|^9|^13/.test(m[3])})}
+  if(!L.length)return null; if(L.length<3)return{idx:L[0].r,minor:L[0].mi};
+  const MAJ={0:[3,0],2:[1,1],4:[.7,1],5:[2,0],7:[2,0],9:[1.5,1]}, MIN={0:[3,1],5:[2,1],7:[1.8,2],3:[1.5,0],8:[1.5,0],10:[1.5,0],2:[.4,3]}; // [가중치, 0=장 1=단 2=단/장 3=dim]
+  let best=null;
+  for(let t=0;t<12;t++)for(const minor of[false,true]){
+    const T=minor?MIN:MAJ; let sc=0;
+    L.forEach((c,i)=>{
+      const e=T[(c.r-t+12)%12];
+      if(e){const q=e[1], ok=q===2?true:q===3?c.dim:(q===1)===c.mi&&!c.dim; sc+=ok?e[0]:-.6}
+      else sc+=c.d7&&!c.mi?-.4:-1.2;
+    });
+    const f=L[0], l=L[L.length-1];
+    if(f.r===t&&f.mi===minor)sc+=1.5; if(l.r===t&&l.mi===minor)sc+=2.5;
+    if(minor&&L.some(c=>c.r===(t+7)%12&&!c.mi))sc+=.8; // 단조의 V(장) 코드
+    if(!best||sc>best.sc)best={sc,idx:t,minor};
   }
+  return{idx:best.idx,minor:best.minor};
+}
+function detectKey(){
+  const toks=[];
+  for(const line of S.chordText.split('\n')){
+    if(isChordLine(line))line.trim().split(/\s+/).forEach(x=>{if(CH.test(x))toks.push(x)});
+    else{const re=/\[([^\]]+)\]/g;let m;while((m=re.exec(line)))if(CH.test(m[1].trim()))toks.push(m[1].trim())}
+  }
+  const k=guessKey(toks); if(k){S.kIdx=k.idx;S.kMinor=k.minor}
 }
 function renderChord(){
   const sh=shiftNow(), fl=flatsFor(sh);
@@ -1510,7 +1529,12 @@ function fixOcr(c){ // 글자 인식이 ♯·♭·/ 를 잘못 읽은 코드를 
     c.replace(/(^[A-G]|\/[A-G])[H4$%£¥±&]/g,'$1#'),                   // C♯m → CHm, E/G♯ → E/G4
     c.replace(/(^[A-G]|\/[A-G])[^A-Za-z0-9\/()+\-]/g,'$1#').replace(/[|\\!lI](?=[A-G])/g,'/'),
     c.replace(/^0/,'D').replace(/^8(?=[a-z0-9\/#])/,'B').replace(/^6(?=[a-z0-9\/#])/,'G'),
-    c.replace(/(^[A-G])(?:[1l]|ll)$/,'$1')
+    c.replace(/(^[A-G])(?:[1l]|ll)$/,'$1'),
+    c.replace(/\/[|\\!lI1](?=[A-G])/g,'/'),                           // Eb/IG → Eb/G (슬래시 뒤에 막대가 붙음)
+    c.replace(/[|\\!lI1]{1,2}(?=[A-G][#b]?$)/,'/'),                  // DIF# → D/F#
+    c.replace(/m[a@]?[il1I](?=\d|$)/,'maj').replace(/^([A-G][#b]?)maj$/,'$1maj7'),  // Cmai7 → Cmaj7
+    c.replace(/[sS][uvw][sS5$](?=[\d24]|$)/,'sus'),                    // sus 오인식
+    c.replace(/(^[A-G][#b]?)[Oo0](?=\d|$)/,'$1dim')                    // C0 → Cdim (비슷한 모양일 때만)
   ];
   for(const x of tries)if(x!==c&&CH.test(x))return x;
   return c;
@@ -1600,8 +1624,8 @@ async function detectChords(page){
 function setDetect(t){const e=$('#detectInfo');if(e)e.textContent=t}
 function autoKey(chords){
   if(S.fileKey[keyId()]||!chords.length)return;
-  const m=chords[0].t.match(CH); if(!m)return;
-  S.kIdx=noteIdx(m[1],m[2]); S.kMinor=/^(m(?!aj)|min)/.test(m[3]); S.fileKey[keyId()]={idx:S.kIdx,minor:S.kMinor};
+  const k=guessKey(chords.map(c=>c.t)); if(!k)return;
+  S.kIdx=k.idx; S.kMinor=k.minor; S.fileKey[keyId()]={idx:S.kIdx,minor:S.kMinor};
   updateKeyUI();
 }
 async function keyOverlay(tok){
@@ -2195,8 +2219,9 @@ const lvlOf=(n,b)=>!n?null:(n<=4&&b===0)?'easy':(n>8||b>=3)?'hard':'mid';
 function buildIdx(names,lyrText){ // 읽은 코드 목록과 가사로 검색용 정보를 만들어요
   const set=new Set(); let first=null, barre=0;
   names.forEach(t=>{const m=String(t).match(CH); if(!m)return; const base=m[1]+m[2]+m[3]; if(!first)first=m; if(!set.has(base)){set.add(base); if(BARRE.has(m[1]+m[2]))barre++}});
+  const gk=guessKey(names.filter(t=>CH.test(String(t)))), fk=gk?(NS[gk.idx]+(gk.minor?'m':'')):'';
   const minor=first?/^(m(?!aj)|min)/.test(first[3]):false;
-  return {v:1,lyr:(lyrText||'').replace(/\s+/g,'').slice(0,1500),ch:[...set],key:first?first[1]+first[2]+(minor?'m':''):'',n:set.size,barre,level:lvlOf(set.size,barre),scan:false};
+  return {v:1,lyr:(lyrText||'').replace(/\s+/g,'').slice(0,1500),ch:[...set],key:fk||(first?first[1]+first[2]+(minor?'m':''):''),n:set.size,barre,level:lvlOf(set.size,barre),scan:false};
 }
 async function indexPdfDoc(pd){ // 글자가 들어 있는 PDF → 코드·가사를 바로 읽어요 (글자가 없으면 {scan:true})
   const names=[], lyr=[]; let textPages=0; const N=Math.min(pd.numPages,10);
