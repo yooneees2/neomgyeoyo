@@ -663,7 +663,7 @@ input.rentitle{font:inherit;font-family:var(--disp);font-size:inherit;border:0;b
     <!-- 입력 방식 -->
     <div class="card" data-tool="turn">
       <h3>넘기는 방법</h3>
-      <div class="opt"><div>음성으로 "넘겨!"<small id="voiceHint">끄는 중이에요</small></div>
+      <div class="opt"><div>음성으로 "넘겨!"<small id="voiceHint">끄는 중이에요</small><button type="button" class="btn sm" id="voiceMode" style="margin-top:8px">안 될 때: 기기에서 직접 듣기</button></div>
         <label class="sw"><input type="checkbox" id="tgVoice"><span></span></label></div>
       <div class="opt"><div>윙크로 넘기기 <span class="tag">준비 중 </span><small>입을 쓰는 악기용 (다음 버전)</small></div>
         <label class="sw"><input type="checkbox" id="tgWink" disabled><span></span></label></div>
@@ -1071,13 +1071,13 @@ const jamo=t=>t.replace(/[^가-힣]/g,'').normalize('NFD');
 function lev(a,b){const d=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t}}return d[b.length]}
 const NEXT_J=['넘겨','다음','넘어'].map(jamo);
 function fuzzyNext(raw){return raw.split(/\s+/).some(w=>{const j=jamo(w);return w.length<=4&&j.length>=4&&NEXT_J.some(t=>lev(j,t)<=1)})}
-const V={alive:false,kick:0,last:'',fails:0};
-function voiceStat(){const h=$d('#voiceHint'); h.textContent=!S.voice?'끄는 중이에요':(V.alive?'듣는 중이에요 "넘겨!"라고 해 보세요'+(V.last?' · 방금 들린 말: "'+V.last.slice(0,14)+'"':'')+(V.ev?' · '+V.ev:''):'마이크를 켜는 중이에요…'+(V.ev?' · '+V.ev:''))}
+const V={alive:false,kick:0,last:'',fails:0,mode:store.get('nm-vmode')==='local'?'local':'auto',quick:[],t0:0};
+function voiceStat(){const h=$d('#voiceHint'); h.textContent=!S.voice?'끄는 중이에요':(V.mode==='local'&&LV.load?'음성 모델을 내려받는 중이에요… '+LV.pct+'% (처음 한 번만)':V.alive?(V.mode==='local'?'[기기에서 듣는 중] ':'')+'듣는 중이에요 "넘겨!"라고 해 보세요'+(V.last?' · 방금 들린 말: "'+V.last.slice(0,14)+'"':'')+(V.ev?' · '+V.ev:''):'마이크를 켜는 중이에요…'+(V.ev?' · '+V.ev:''))}
 function voiceMake(){
   if(rec){try{rec.onend=rec.onerror=rec.onresult=rec.onstart=null;rec.abort()}catch(_){}}
   const r=rec=new SR(); r.lang='ko-KR'; r.continuous=true; r.interimResults=true; r.maxAlternatives=5;
   let handledIdx=-1; // 이미 처리한 문장은 다시 처리하지 않음 (인식을 끊지 않고 계속 듣기)
-  r.onstart=()=>{handledIdx=-1;V.alive=true;V.fails=0;V.ev='마이크 연결됨, 소리 기다리는 중';voiceStat()};
+  r.onstart=()=>{V.t0=performance.now();handledIdx=-1;V.alive=true;V.fails=0;V.ev='마이크 연결됨, 소리 기다리는 중';voiceStat()};
   r.onaudiostart=()=>{V.ev='마이크 연결됨, 소리 기다리는 중';voiceStat()};
   r.onsoundstart=()=>{V.ev='소리가 들려요';voiceStat()};
   r.onspeechstart=()=>{V.ev='말소리가 들려요, 알아듣는 중…';voiceStat()};
@@ -1094,6 +1094,10 @@ function voiceMake(){
     }
   };
   r.onerror=e=>{
+    if(e.error==='aborted'&&S.voice&&V.mode==='auto'&&performance.now()-V.t0<1500){ // 마이크가 켜지자마자 꺼지는 일이 반복되면 Chrome 음성 인식을 포기하고 기기 안에서 직접 들어요
+      const n=performance.now(); V.quick=V.quick.filter(t=>n-t<6000); V.quick.push(n);
+      if(V.quick.length>=3){V.quick=[];voiceSwitchLocal('Chrome 음성 인식이 계속 꺼져서, 이 기기 안에서 직접 듣는 방식으로 바꿔요. 처음 한 번 약 40MB를 내려받아요');return}
+    }
     V.ev={'no-speech':'소리가 안 들려요 (마이크 소리가 너무 작거나 다른 마이크가 선택됐을 수 있어요)','network':'음성 인식 서버에 연결 안 됨','audio-capture':'마이크를 찾지 못함','not-allowed':'마이크 권한 없음','service-not-allowed':'이 브라우저는 음성 인식을 막고 있음','language-not-supported':'한국어 인식 불가'}[e.error]||('오류: '+e.error); voiceStat();
     if(e.error==='audio-capture'){toast('마이크를 찾지 못했어요. 마이크 연결과 브라우저 설정을 확인해 주세요',4500)}
     else if(e.error==='network'&&!V.warnNet){V.warnNet=1;toast('음성 인식 서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요',4500)}
@@ -1116,17 +1120,84 @@ setInterval(()=>{if(S.voice&&!V.alive&&!document.hidden)voiceKick()},3000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.voice&&!V.alive)voiceKick()});
 function startVoice(){
   if(!SR){toast('이 브라우저는 음성 인식을 지원하지 않아요. Chrome을 써 주세요');return false}
-  V.alive=false;V.fails=0;V.last='';voiceMake();
+  V.alive=false;V.fails=0;V.last='';V.quick=[];
+  if(V.mode==='local'){localStart();return true}
+  voiceMake();
   try{rec.start()}catch(_){voiceKick()}
   return true;
 }
-function stopVoice(){S.voice=false;V.alive=false;clearTimeout(V.kick);if(rec){try{rec.abort()}catch(_){}}}
+
+/* ---------- 기기 안에서 직접 듣기 (Chrome 음성 인식이 막힌 PC용) : 마이크 소리를 작은 음성 모델(Whisper)로 이 기기에서 바로 글자로 바꿔요 ---------- */
+const LV={on:false,load:false,pct:0,pipe:null,busy:false,pend:null,stream:null,ac:null,node:null,err:''};
+const WH_MODEL='Xenova/whisper-tiny';
+async function localLoad(){
+  if(LV.pipe||window.__asrMock)return LV.pipe;
+  LV.load=true;LV.pct=0;voiceStat();
+  try{
+    const m=await import(AI_URL); m.env.allowLocalModels=false; const files={};
+    const o={dtype:'q8',progress_callback:p=>{if(p&&p.file&&p.total){files[p.file]={l:p.loaded||0,t:p.total};let l=0,t=0;for(const k in files){l+=files[k].l;t+=files[k].t}LV.pct=t?Math.round(l/t*100):0;voiceStat()}}};
+    LV.pipe=await m.pipeline('automatic-speech-recognition',WH_MODEL,o);
+  }finally{LV.load=false}
+  return LV.pipe;
+}
+async function localAsr(a){
+  if(window.__asrMock)return window.__asrMock(a);
+  const o=await LV.pipe(a,{language:'korean',task:'transcribe',max_new_tokens:8,return_timestamps:false}); return (o&&o.text||'').trim();
+}
+async function localStart(){
+  if(LV.on)return; LV.on=true; LV.err='';
+  try{
+    V.ev='마이크 여는 중…';voiceStat();
+    LV.stream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    const AC=window.AudioContext||window.webkitAudioContext; LV.ac=new AC({sampleRate:16000}); await LV.ac.resume();
+    const src=LV.ac.createMediaStreamSource(LV.stream), node=LV.node=LV.ac.createScriptProcessor(2048,1,1), sr=LV.ac.sampleRate;
+    const pre=[],seg=[]; let inSeg=false,quiet=0,floor=0.008,segPeak=0;
+    node.onaudioprocess=e=>{
+      if(!LV.on)return; const d=e.inputBuffer.getChannelData(0); let sum=0,mx=0; for(let i=0;i<d.length;i++){const v=d[i];sum+=v*v;if(Math.abs(v)>mx)mx=Math.abs(v)} const rms=Math.sqrt(sum/d.length), fr=Float32Array.from(d), dur=d.length/sr;
+      const loud=rms>Math.max(0.015,floor*3.2);
+      if(!inSeg){ floor=floor*0.97+rms*0.03; pre.push(fr); if(pre.length>2)pre.shift(); if(loud){inSeg=true;quiet=0;segPeak=mx;seg.length=0;pre.forEach(f=>seg.push(f));pre.length=0;seg.push(fr);V.ev='말소리가 들려요, 알아듣는 중…';voiceStat()} }
+      else{ seg.push(fr); segPeak=Math.max(segPeak,mx); quiet=loud?0:quiet+dur; const len=seg.length*d.length/sr;
+        if(quiet>0.45||len>2.6){ inSeg=false; const n=seg.reduce((a,f)=>a+f.length,0), out=new Float32Array(n); let o=0; seg.forEach(f=>{out.set(f,o);o+=f.length}); seg.length=0; if(len-quiet>=0.15&&segPeak>0.04)localSeg(out); else{V.ev='소리 기다리는 중';voiceStat()} } }
+    };
+    src.connect(node); node.connect(LV.ac.destination);
+    V.alive=true; V.ev='소리 기다리는 중'; voiceStat();
+    await localLoad(); if(!LV.on)return; V.ev='소리 기다리는 중'; voiceStat();
+  }catch(e){
+    console.warn('local voice',e); const denied=e&&(e.name==='NotAllowedError'||e.name==='SecurityError'); localStop(); V.alive=false;
+    toast(denied?'마이크 권한이 필요해요. 주소창 왼쪽 자물쇠에서 마이크를 허용해 주세요':'기기 안에서 듣는 기능을 켜지 못했어요. 인터넷 연결을 확인하고 다시 켜 주세요',4800);
+    S.voice=false; syncVoice();
+  }
+}
+function localStop(){
+  LV.on=false; LV.pend=null; try{LV.node&&(LV.node.onaudioprocess=null,LV.node.disconnect())}catch(_){} try{LV.stream&&LV.stream.getTracks().forEach(t=>t.stop())}catch(_){} try{LV.ac&&LV.ac.close()}catch(_){} LV.node=LV.stream=LV.ac=null;
+}
+async function localSeg(a){
+  if(!LV.pipe&&!window.__asrMock){return} if(LV.busy){LV.pend=a;return} LV.busy=true;
+  try{
+    for(let cur=a;cur;cur=LV.pend,LV.pend=null){
+      V.ev='알아듣는 중…';voiceStat(); const t=await localAsr(cur); if(!LV.on)break;
+      if(t){bubble(t);V.last=t;V.ev='소리 기다리는 중';voiceStat();handleSpeech(t,true)}else{V.ev='소리 기다리는 중';voiceStat()}
+    }
+  }catch(e){console.warn('asr',e);V.ev='알아듣기에 실패했어요';voiceStat()}
+  LV.busy=false;
+}
+function voiceSwitchLocal(msg){
+  V.mode='local'; store.set('nm-vmode','local'); clearTimeout(V.kick); if(rec){try{rec.onend=rec.onerror=rec.onresult=null;rec.abort()}catch(_){}} V.alive=false;
+  if(msg)toast(msg,5200); if(S.voice)localStart(); voiceModeBtn();
+}
+function voiceSwitchChrome(){
+  V.mode='auto'; store.set('nm-vmode','auto'); V.quick=[]; localStop(); V.alive=false; if(S.voice){startVoice()} voiceModeBtn(); voiceStat();
+}
+function voiceModeBtn(){const b=$d('#voiceMode'); if(b)b.textContent=V.mode==='local'?'Chrome 음성 인식으로 바꾸기':'안 될 때: 기기에서 직접 듣기'}
+function stopVoice(){S.voice=false;V.alive=false;clearTimeout(V.kick);if(rec){try{rec.abort()}catch(_){}}localStop()}
 function syncVoice(){
   $('#tgVoice').checked=S.voice;
   voiceStat();
   $$('.mascot').forEach(m=>m.classList.toggle('listening',S.voice)); syncPill();
   $d('#dockVoice').classList.toggle('on',S.voice); $d('#dockVoiceTxt').textContent=S.voice?'듣는 중':'음성 켜기';
 }
+$d('#voiceMode').onclick=()=>{V.mode==='local'?voiceSwitchChrome():voiceSwitchLocal('이 기기 안에서 직접 듣는 방식으로 바꿔요. 처음 한 번 약 40MB를 내려받아요')};
+voiceModeBtn();
 $d('#dockVoice').onclick=()=>{const t=$('#tgVoice'); t.checked=!S.voice; t.dispatchEvent(new Event('change'))};
 $('#tgVoice').onchange=e=>{
   if(e.target.checked){
