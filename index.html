@@ -956,7 +956,7 @@ async function openFiles(fileList){
 function openDemo(){S.doc={type:'demo',n:3};S.docId='demo';S.docName='데모';S.libId=null;S.page=1;afterOpen()}
 function afterOpen(){
   if(S.tab==='rec'||S.tab==='home')S.tab='turn'; // 홈·녹음함에서 악보를 열면 악보 넘기기 화면으로
-  bkReset(); S.view='pdf'; S.zoom=1; S.prev=null; S.kOff=0; S.inst=0; S.capo=0; S.edit=false; $('#tgEdit').checked=false; $('#libModal').style.display='none';
+  S.view='pdf'; S.zoom=1; S.prev=null; S.kOff=0; S.inst=0; S.capo=0; S.edit=false; $('#tgEdit').checked=false; $('#libModal').style.display='none';
   S.lastPart=null; const fk=S.fileKey[keyId()]; S.kIdx=fk?fk.idx:0; S.kMinor=fk?fk.minor:false;
   if(S.tab==='key'&&S.tool!=='key')S.tab='turn';
   applyView(); render(); updateKeyUI(); mascot('turn'); keyHint();
@@ -1020,7 +1020,6 @@ let rtok=0, rtask=null; const MAXPX=16e6;
 async function render(){
   if(!S.doc||S.doc.type==='chord')return;
   const tok=++rtok, stage=$('#stage');
-  if(bookOn()){await renderBook(tok); return}
   const maxW=stage.clientWidth-30, maxH=stage.clientHeight-30, z=S.zoom||1;
   const dpr=Math.min(window.devicePixelRatio||1,2), cv=$('#cv');
   const px=(w,h)=>Math.min(dpr,Math.sqrt(MAXPX/(w*h))); // 아주 크게 확대해도 캔버스 한도를 넘지 않게
@@ -1057,7 +1056,6 @@ async function render(){
   if(S.tab==='key')await keyOverlay(tok); else buildEditLayer();
 }
 function updatePager(){
-  if(bookOn()){bkPager();return}
   $('#pgNow').textContent=S.page;$('#pgAll').textContent=S.doc?S.doc.n:1;libSavePage();
   if(S.doc&&S.doc.type==='set'){document.querySelectorAll('#setList li:not(.addtile)').forEach(li=>{const on=+li.dataset.i===S.page-1;li.classList.toggle('on',on);const g=li.querySelector('.pg');on?g.setAttribute('aria-current','true'):g.removeAttribute('aria-current');if(on)li.scrollIntoView({block:'nearest',inline:'nearest'})})}
   const pp=$('#pgPart'); if(S.doc&&S.doc.type==='set'){const P=curPart();pp.textContent=P.name+' · '+P.lp+'/'+P.n+'쪽';pp.style.display=''}else pp.style.display='none';
@@ -1071,7 +1069,6 @@ function updateZoomUI(){const z=S.zoom||1;$('#zFit').textContent=Math.round(z*10
 function setZoom(nz,cx,cy){
   if(!S.doc||S.doc.type==='chord')return;
   nz=Math.max(ZMIN,Math.min(ZMAX,Math.round(nz*100)/100)); const oz=S.zoom||1; if(Math.abs(nz-oz)<0.001)return;
-  if(bkZoom(nz,oz))return; // 공개 악보: 배율 대신 한 쪽에 담기는 마디 수를 바꿔요
   const box=$('#zoomBox'), p=$('#paper'), cv=$('#cv'), br=box.getBoundingClientRect(), pr=p.getBoundingClientRect();
   if(cx==null){cx=br.left+br.width/2;cy=br.top+br.height/2}
   const rx=(cx-pr.left)/pr.width, ry=(cy-pr.top)/pr.height, k=nz/oz, w=pr.width*k, h=pr.height*k;
@@ -1098,7 +1095,6 @@ function go(n){
     mascot('turn'); return;
   }
   if(!S.doc){toast('먼저 악보를 열어 주세요 ');return}
-  if(bookOn()){bkGo(n>S.page?1:-1);return}
   const t=Math.max(1,Math.min(S.doc.n,n));
   if(t===S.page){bubble(n>S.page?'마지막 장이에요!':'첫 장이에요!');return}
   const before=S.doc.type==='set'?curPart().id:null; S.page=t; mascot('turn'); const zb=$('#zoomBox'); zb.scrollTop=0; zb.scrollLeft=0; render();
@@ -2737,95 +2733,6 @@ async function osVecPdf(svgs,J){ // Verovio가 그린 SVG를 픽셀로 굳히지
   }
   return pdf.output('blob');
 }
-
-/* ---------- 책처럼 쪽 나누기: 확대하면 한 쪽에 담기는 마디가 줄고 다음 쪽으로 넘어가요 ----------
-   음 정보가 있는 공개 악보(MusicXML)는 Verovio로 화면 크기·확대에 맞춰 마디를 다시 나눠 그려요.
-   100%에서는 지금처럼 PDF, 확대하면 책 모양(가로 화면이면 두 쪽)으로 바뀌어요. 독학: "넘겨"/버튼으로, 합주: 박자 따라 자동으로 넘어가요 */
-const BK={id:'',tk:null,busy:'',sig:'',pages:1,per:1,asp:.7,dir:1,shown:0,anchor:0,mids:[],rects:{},first:0}, BK_BASE=45;
-const bookOn=()=>!!(BK.tk&&BK.id===S.docId&&S.doc&&S.doc.type==='pdf'&&S.tab!=='key'&&(S.zoom||1)>1.001);
-function bkReset(){BK.pm=null;BK.id='';BK.tk=null;BK.sig='';BK.rects={};BK.mids=[];BK.shown=0;BK.anchor=0}
-function bkOpts(pw,ph,scale){return {pageWidth:pw,pageHeight:ph,scale,pageMarginLeft:60,pageMarginRight:60,pageMarginTop:60,pageMarginBottom:60,adjustPageHeight:false,breaks:'auto',footer:'none',header:'auto',font:'Leipzig'}}
-async function bkEnsure(){ // 확대할 때 처음 한 번: 이 악보의 MusicXML을 받아 책 모양 도구를 준비해요
-  const id=S.docId; if(BK.tk&&BK.id===id)return true; if(BK.busy===id)return false; if(!S.doc||S.doc.type!=='pdf')return false;
-  BK.busy=id;
-  try{
-    const x=await BAND.find(); if(!x||id!==S.docId)return false;
-    const [buf,band]=await Promise.all([fetch(x.url).then(r=>{if(!r.ok)throw new Error('http '+r.status);return r.arrayBuffer()}),BAND.build(x),osVrv()]);
-    const tk=new verovio.toolkit(); tk.setOptions(bkOpts(2100,2970,BK_BASE)); if(!tk.loadZipDataBuffer(buf))throw new Error('load');
-    if(id!==S.docId)return false; BK.pm=band.meas; // PDF에서 마디가 몇 쪽에 있는지
-    let tm=tk.renderToTimemap({includeMeasures:true}); if(typeof tm==='string')tm=JSON.parse(tm);
-    BK.mids=tm.filter(e=>e.measureOn).map(e=>e.measureOn); BK.tk=tk; BK.id=id; BK.sig=''; BK.rects={}; BK.shown=0;
-    if((S.zoom||1)>1.001){bkEnter(); render()}
-    return true;
-  }catch(e){console.warn('책 모양 준비 실패',e); return false}
-  finally{if(BK.busy===id)BK.busy=''}
-}
-function bkMeasOfPdfPage(pg){const i=BK.pm?BK.pm.findIndex(m=>m.p===pg):-1; return i>=0?i:0} // PDF 쪽의 첫 마디 번호
-function bkEnter(){ // PDF 쪽 → 책 쪽: 보던 쪽의 첫 마디가 있는 쪽으로
-  BK.anchor=bkMeasOfPdfPage(S.page); BK.sig=''; S.page=1;
-}
-function bkLeave(){ // 책 쪽 → PDF 쪽
-  const m=BK.pm&&BK.pm[BK.anchor]; S.page=m?m.p:1; BK.shown=0;
-}
-function bkZoom(nz,oz){ // 확대·축소를 눌렀을 때. true면 여기서 처리 끝
-  if(!S.doc||S.doc.type!=='pdf')return false;
-  const had=bookOn(); S.zoom=nz; const will=BK.tk&&BK.id===S.docId&&nz>1.001;
-  if(nz>1.001&&!BK.tk&&BK.id!==S.docId)bkEnsure(); // 준비되는 동안엔 일반 확대로 보여 줘요
-  S.zoom=oz; if(!will&&!had)return false;
-  S.zoom=nz; if(!had&&will)bkEnter(); else if(had&&!will)bkLeave();
-  $('#paper').classList.remove('zoomed'); updateZoomUI(); clearTimeout(zT); zT=setTimeout(render,100); return true;
-}
-function bkLayout(){
-  const st=$('#stage'), maxW=st.clientWidth-30, maxH=st.clientHeight-30, tk=BK.tk;
-  let per=maxW>=690&&maxW>maxH*1.1?2:1; // 가로 화면이면 두 쪽
-  const asp=Math.min(1.2,Math.max(.6,(maxW/per)/maxH)), pw=2100, ph=Math.round(pw/asp), scale=Math.max(15,Math.round(BK_BASE*S.zoom)), sig=[pw,ph,scale].join();
-  if(BK.sig!==sig){
-    tk.setOptions(bkOpts(pw,ph,scale)); tk.redoLayout(); BK.sig=sig; BK.pages=Math.max(1,tk.getPageCount());
-    const pg=tk.getPageWithElement(BK.mids[BK.anchor]); S.page=pg>0?pg:1; // 보던 마디가 있는 쪽으로
-  }
-  if(BK.pages<2)per=1; BK.per=per; BK.asp=asp;
-  let L=Math.max(1,Math.min(BK.pages,S.page)); if(per>1&&L%2===0)L--; S.page=L;
-}
-function bkMeasOnPage(p){ // 그 쪽의 마디 번호들
-  const out=[]; for(let i=0;i<BK.mids.length;i++){if(BK.tk.getPageWithElement(BK.mids[i])===p)out.push(i)} return out;
-}
-async function renderBook(tok){
-  const st=$('#stage'), cv=$('#cv'), prevL=BK.shown;
-  try{bkLayout()}catch(e){console.warn(e);toast('악보를 다시 배치하지 못했어요');return}
-  const per=BK.per, L=S.page, maxW=st.clientWidth-30, maxH=st.clientHeight-30;
-  const pwCss=Math.min(maxW/per,maxH*BK.asp), phCss=pwCss/BK.asp, cw=pwCss*per, ch=phCss;
-  const dpr=Math.min(Math.min(window.devicePixelRatio||1,2),Math.sqrt(1e7/(cw*ch))), Wp=Math.round(pwCss*dpr);
-  const list=per>1&&L+1<=BK.pages?[L,L+1]:[L], svgs=list.map(p=>BK.tk.renderToSVG(p));
-  const first=bkMeasOnPage(L); if(first.length)BK.anchor=first[0];
-  // 마디 위치 재기(합주 표시·눌러서 이동용): 화면 밖에 잠깐 그려요
-  const box=document.createElement('div'); box.style.cssText='position:fixed;left:-20000px;top:0;visibility:hidden;pointer-events:none;width:'+pwCss+'px'; document.body.appendChild(box);
-  const rects={};
-  try{
-    const idx={}; BK.mids.forEach((id,i)=>idx[id]=i);
-    svgs.forEach((sv,k)=>{const d=document.createElement('div'); d.innerHTML=sv; box.appendChild(d); const el=d.querySelector('svg'); el.style.width=pwCss+'px'; el.style.height='auto'; const R=el.getBoundingClientRect();
-      el.querySelectorAll('g.measure').forEach(g=>{const i=idx[g.id]; if(i==null)return; const r=g.getBoundingClientRect(); rects[i]={x:(k+(r.left-R.left)/R.width)/list.length,y:(r.top-R.top)/R.height,w:r.width/R.width/list.length,h:r.height/R.height}})});
-  }finally{box.remove()}
-  const cs=[]; for(const s of svgs){cs.push(await osSvgToCanvas(s,Wp)); if(tok!==rtok)return}
-  cv.width=Wp*per; cv.height=cs[0].height; cv.style.width=cw+'px'; cv.style.height=ch+'px';
-  const g=cv.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,cv.width,cv.height); cs.forEach((c,i)=>g.drawImage(c,i*Wp,0));
-  if(per>1){const w=14*dpr, gr=g.createLinearGradient(Wp-w,0,Wp+w,0); gr.addColorStop(0,'rgba(0,0,0,0)'); gr.addColorStop(.5,'rgba(0,0,0,.16)'); gr.addColorStop(1,'rgba(0,0,0,0)'); g.fillStyle=gr; g.fillRect(Wp-w,0,2*w,cv.height)} // 책의 가운데 접힌 부분
-  if(prevL&&prevL!==L&&cv.animate)cv.animate([{transform:'translateX('+(BK.dir*36)+'px)',opacity:.35},{transform:'none',opacity:1}],{duration:240,easing:'ease-out'});
-  BK.shown=L; BK.rects=rects; BK.first=first.length?first[0]:0;
-  const p=$('#paper'); p.style.width=cw+'px'; p.style.height=ch+'px'; p.classList.remove('zoomed'); const zb=$('#zoomBox'); zb.scrollTop=0; zb.scrollLeft=0;
-  bkPager(); updateZoomUI(); BAND.paint();
-}
-function bkPager(){ // '3–4 / 12'처럼 두 쪽 번호를 보여줘요
-  $('#pgNow').textContent=BK.per>1&&S.page+1<=BK.pages?S.page+'–'+(S.page+1):S.page; $('#pgAll').textContent=BK.pages;
-}
-function bkGo(dir){ // 한 쪽(두 쪽 펼침이면 한 장) 넘기기
-  const t=S.page+dir*BK.per;
-  if(t<1){bubble('첫 장이에요!');return} if(t>BK.pages){bubble('마지막 장이에요!');return}
-  BK.dir=dir; S.page=t; mascot('turn'); render();
-}
-function bkFollow(i){ // 합주: 지금 마디가 보이는 쪽으로 자동으로 넘겨요
-  const pg=BK.tk.getPageWithElement(BK.mids[i]); if(!(pg>0))return; const L=BK.per>1&&pg%2===0?pg-1:pg;
-  if(L!==S.page){BK.dir=L>S.page?1:-1; S.page=L; BK.anchor=i; render()}
-}
 /* ---------- 합주모드: 노래방처럼 반주 + 지금 마디 표시 + 자동 넘김 ----------
    공개 악보(MusicXML)는 Verovio가 음마다 시간·높이를 알려줘요 → 그걸로 반주를 직접 연주하고,
    같은 배치로 그린 SVG에서 마디 위치를 재서 PDF 위에 표시해요 */
@@ -2905,16 +2812,15 @@ const BAND={data:null,key:'',busy:null,on:false,ac:null,t0:0,a0:0,ni:0,timer:0,r
     if(!this.on)return; const d=this.data, t=this.pos();
     if(t>=d.end+300){this.stop(); this.at=0; toast('끝까지 쳤어요! 처음부터 다시 하려면 ▶를 눌러요',3000); return}
     let i=this.mi<0?0:this.mi; if(d.meas[i]&&d.meas[i].t>t)i=0; while(i+1<d.meas.length&&d.meas[i+1].t<=t)i++;
-    if(i!==this.mi&&t>=d.meas[0].t-1){this.mi=i; const m=d.meas[i]; if(bookOn())bkFollow(i); else if(m.p!==S.page){S.page=m.p; render()} this.paint(true)}
+    if(i!==this.mi&&t>=d.meas[0].t-1){this.mi=i; const m=d.meas[i]; if(m.p!==S.page){S.page=m.p; render()} this.paint(true)}
     $('#bandMeas').textContent=Math.max(1,this.mi+1); $('#bandTime').textContent=fmtT(Math.max(0,t)/1000/this.speed); $('#bandProg').style.width=Math.min(100,t/d.end*100)+'%';
     this.raf=requestAnimationFrame(()=>this.tick());
   },
   paint(scroll){ // 지금 마디에 불 켜기 (확대해 있으면 그 마디가 보이게 따라가요)
-    const hi=$('#bandHi'), d=this.data; let m=d&&this.mi>=0?d.meas[this.mi]:null;
-    if(m&&bookOn())m=BK.rects[this.mi]||null; else if(m&&m.p!==S.page)m=null;
-    if(!m||S.play!=='band'){hi.style.display='none';return}
+    const hi=$('#bandHi'), d=this.data, m=d&&this.mi>=0?d.meas[this.mi]:null;
+    if(!m||m.p!==S.page||S.play!=='band'){hi.style.display='none';return}
     Object.assign(hi.style,{display:'block',left:m.x*100+'%',top:m.y*100+'%',width:m.w*100+'%',height:m.h*100+'%'});
-    if(scroll&&(S.zoom||1)>1.001&&!bookOn())hi.scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'});
+    if(scroll&&(S.zoom||1)>1.001)hi.scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'});
   },
   stop(quiet){
     if(this.on)this.at=this.pos(); this.on=false; this.counting=false; clearInterval(this.timer); cancelAnimationFrame(this.raf); $('#bandCount').style.display='none';
@@ -2922,9 +2828,7 @@ const BAND={data:null,key:'',busy:null,on:false,ac:null,t0:0,a0:0,ni:0,timer:0,r
     if(!quiet)this.ui();
   },
   seekAt(fx,fy){ // 누른 자리의 마디부터
-    const d=this.data; if(!d)return; const bk=bookOn(); let L;
-    if(bk)L=Object.keys(BK.rects).map(i=>({m:{...BK.rects[i],t:d.meas[i].t},i:+i})); else L=d.meas.map((m,i)=>({m,i})).filter(o=>o.m.p===S.page);
-    if(!L.length)return;
+    const d=this.data; if(!d)return; const L=d.meas.map((m,i)=>({m,i})).filter(o=>o.m.p===S.page); if(!L.length)return;
     const inBox=L.find(o=>fx>=o.m.x&&fx<=o.m.x+o.m.w&&fy>=o.m.y&&fy<=o.m.y+o.m.h);
     const o=inBox||L.reduce((b,c)=>{const dc=Math.hypot(fx-(c.m.x+c.m.w/2),fy-(c.m.y+c.m.h/2)), db=Math.hypot(fx-(b.m.x+b.m.w/2),fy-(b.m.y+b.m.h/2)); return dc<db?c:b});
     this.stop(true); this.mi=o.i; this.at=o.m.t; this.paint(); this.start(o.m.t);
