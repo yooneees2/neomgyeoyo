@@ -81,6 +81,12 @@ main{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start
 #paper{position:relative;display:none;flex:none;margin:auto;background:#fff;border-radius:4px;box-shadow:0 18px 44px rgba(0,0,0,.16)}
 #paper.zoomed #tapL,#paper.zoomed #tapR{display:none}
 .followbar{position:absolute;top:12px;right:14px;z-index:5;display:flex;align-items:center;background:#fff;color:var(--ink);border-radius:999px;border:1px solid var(--line2);box-shadow:0 6px 18px rgba(0,0,0,.1);overflow:hidden}
+.followbar button[hidden]{display:none}
+.followbar .pbtn{background:var(--red);color:#fff;font-weight:700}
+.followbar .pbtn:hover:not(:disabled){background:#cf2a26}
+.followbar .pbtn.on{background:var(--ink)}
+.pstat{position:absolute;top:104px;right:14px;z-index:5;max-width:270px;background:#fff;color:var(--ink);border:1px solid var(--line2);border-radius:14px;padding:7px 12px;font-size:12px;line-height:1.45;box-shadow:0 6px 18px rgba(0,0,0,.1)}
+.pstat[hidden]{display:none}
 .followbar button{border:0;background:transparent;color:inherit;font:inherit;min-width:40px;height:36px;padding:0 10px;line-height:1;cursor:pointer}
 .followbar button:hover:not(:disabled){background:var(--g1)}
 .followbar button:disabled{opacity:.35;cursor:default}
@@ -671,7 +677,9 @@ input.rentitle{font:inherit;font-family:var(--disp);font-size:inherit;border:0;b
         <div id="tapR" title="다음 페이지"></div>
       </div></div>
       <div id="readLine" aria-hidden="true"></div>
+      <div class="pstat" id="pStat" role="status" hidden></div>
       <div class="followbar" id="followBar" role="group" aria-label="악보 따라가기" style="display:none">
+        <button type="button" id="fPractice" class="pbtn" hidden title="마이크로 연주를 듣고 따라가요">🎤 연습 시작</button>
         <button type="button" id="fToggle" aria-pressed="false" title="따라가기 (P)">따라가기</button>
         <span id="fCtl" hidden>
           <button type="button" id="fPlay" aria-label="자동 스크롤 시작" title="자동 스크롤 시작/멈춤 (P)">▶</button>
@@ -930,12 +938,13 @@ async function openFiles(fileList){
 }
 function openDemo(){S.doc={type:'demo',n:3};S.docId='demo';S.docName='데모';S.libId=null;S.page=1;afterOpen()}
 function afterOpen(){
+  pracStop();
   if(S.tab==='rec'||S.tab==='home')S.tab='turn'; // 홈·녹음함에서 악보를 열면 악보 넘기기 화면으로
   S.view='pdf'; S.zoom=1; S.prev=null; S.kOff=0; S.inst=0; S.capo=0; S.edit=false; $('#tgEdit').checked=false; $('#libModal').style.display='none';
   S.lastPart=null; const fk=S.fileKey[keyId()]; S.kIdx=fk?fk.idx:0; S.kMinor=fk?fk.minor:false;
   S.zoom=1; updateZoomUI(); zoomTop(); // 새 악보는 화면에 맞춰서 시작해요
   if(S.tab==='key'&&S.tool!=='key')S.tab='turn';
-  applyView(); render(); updateKeyUI(); mascot('turn'); keyHint();
+  applyView(); render(); updateKeyUI(); mascot('turn'); keyHint(); pracUI();
   if(!S.mode) setTimeout(openModal,300);
 }
 function keyHint(){ // 처음 악보를 열면 키 아이콘 옆에 한 번만 알려줘요
@@ -1088,6 +1097,7 @@ $('#zoomBox').addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.pr
 const F={on:false,play:false,sec:+store.get('nm-fsec',60)||60,pos:0,set:0,target:null,last:0,raf:0}, F_LINE=.3;
 function fLabel(){$('#fSec').textContent=F.sec+'초/장'}
 function fUI(){
+  pracUI();
   $('#fToggle').setAttribute('aria-pressed',F.on); $('#fCtl').hidden=!F.on; $('#readLine').style.display=F.on&&!isXml()?'block':'none';
   $('#fPlay').textContent=F.play?'❚❚':'▶'; $('#fPlay').setAttribute('aria-label',F.play?'자동 스크롤 멈춤':'자동 스크롤 시작'); fLabel();
 }
@@ -1107,6 +1117,7 @@ function fFrame(t){
 function fRun(){if(F.on&&!F.raf){F.last=performance.now();F.set=scr.scrollTop;F.pos=scr.scrollTop;F.raf=requestAnimationFrame(fFrame)}}
 function fPlay(on){F.play=!!on; if(on&&!F.on)fOn(true); fUI(); if(on){fRun();toast('자동 스크롤 시작! 어긋나면 악보에서 지금 치는 곳을 눌러 주세요',2600)}}
 function fOn(on){
+  if(on&&PR.on)pracStop();
   on=!!on&&!!S.doc&&S.doc.type!=='chord'; if(on===F.on)return; F.on=on; if(!on)F.play=false;
   if(on){ // 줄이 보이도록 악보를 가로 폭에 맞게 키워요
     const pr=$('#paper').getBoundingClientRect();
@@ -1123,7 +1134,7 @@ scr.addEventListener('click',e=>{ // 누른 곳이 '치는 곳' 줄로 올라와
   if(!F.on||zoomEditing()||e.target.closest('.pin,#pop,button')||e.target.id==='tapL'||e.target.id==='tapR')return;
   const pr=$('#paper').getBoundingClientRect(); if(e.clientY<pr.top||e.clientY>pr.bottom)return;
   const maxS=Math.max(0,scr.scrollHeight-scr.clientHeight);
-  F.target=Math.max(0,Math.min(maxS,(e.clientY-pr.top)-F_LINE*scr.clientHeight)); fRun();
+  F.target=Math.max(0,Math.min(maxS,scr.scrollTop+(e.clientY-scr.getBoundingClientRect().top)-F_LINE*scr.clientHeight)); fRun(); // 누른 곳 → '치는 곳' 줄
 });
 
 /* ---------- 넘기기 ---------- */
@@ -2774,14 +2785,14 @@ function osOpen(x,from){
 
 /* ---------- 책처럼 보기: 코드(MusicXML) 악보를 쪽에 맞춰 다시 배치해서 두 쪽 펼침으로 보여줘요 ----------
    확대(+)하면 글자·음표가 커지는 대신 한 쪽에 담기는 마디가 줄고, 나머지는 다음 쪽으로 넘어가요 (사진·PDF는 해당 없음) */
-const BK={tk:null,sig:'',anchor:'',pages:1,per:1,asp:.7,dir:1,shown:0}, BK_BASE=45;
+const BK={tk:null,sig:'',anchor:'',pages:1,per:1,asp:.7,dir:1,shown:0,events:null,hi:null,lastMeas:{}}, BK_BASE=45;
 const bkLast=()=>BK.per>1?(S.doc.n%2?S.doc.n:S.doc.n-1):S.doc.n; // 마지막 펼침의 왼쪽 쪽 번호
 function bkOpts(pw,ph,scale){return {pageWidth:pw,pageHeight:ph,scale,pageMarginLeft:60,pageMarginRight:60,pageMarginTop:60,pageMarginBottom:60,adjustPageHeight:false,breaks:'auto',footer:'none',header:'auto',font:'Leipzig'}}
 async function bookOpen(x){
   const [buf]=await Promise.all([fetch(x.url).then(r=>{if(!r.ok)throw new Error('http '+r.status);return r.arrayBuffer()}),osVrv()]);
   const tk=new verovio.toolkit(); tk.setOptions(bkOpts(2100,2970,BK_BASE)); // 미리보기용 도구와 따로 만들어서 서로 영향이 없게 해요
   if(!tk.loadZipDataBuffer(buf))throw new Error('load');
-  BK.tk=tk; BK.sig=''; BK.anchor=''; BK.shown=0; BK.pages=Math.max(1,tk.getPageCount()); BK.dir=1;
+  pracStop(); BK.tk=tk; BK.sig=''; BK.anchor=''; BK.shown=0; BK.events=null; BK.hi=null; BK.lastMeas={}; BK.pages=Math.max(1,tk.getPageCount()); BK.dir=1;
   S.doc={type:'xml',n:BK.pages}; S.docId='xml:'+x.path; S.docName=x.title; S.libId=null; S.page=1; afterOpen();
 }
 function bkLayout(){ // 화면(가로/세로)과 확대 정도에 맞춰 쪽을 다시 나눠요
@@ -2791,6 +2802,7 @@ function bkLayout(){ // 화면(가로/세로)과 확대 정도에 맞춰 쪽을 
   if(BK.sig!==sig){
     tk.setOptions(bkOpts(pw,ph,scale)); tk.redoLayout(); BK.sig=sig; BK.pages=Math.max(1,tk.getPageCount());
     if(BK.anchor){const pg=tk.getPageWithElement(BK.anchor); if(pg>0)S.page=pg} // 보던 마디가 있는 쪽으로
+    bkMapPages(); // 연습 중이면 음마다 쪽 번호를 다시 계산
   }
   S.doc.n=BK.pages; if(BK.pages<2)per=1; BK.per=per; BK.asp=asp;
   let L=Math.max(1,Math.min(BK.pages,S.page)); if(per>1&&L%2===0)L--; S.page=L;
@@ -2801,7 +2813,7 @@ async function renderBook(tok){
   const per=BK.per, L=S.page, maxW=st.clientWidth-30, maxH=st.clientHeight-30;
   const pwCss=Math.min(maxW/per,maxH*BK.asp), phCss=pwCss/BK.asp, cw=pwCss*per, ch=phCss;
   const dpr=Math.min(Math.min(window.devicePixelRatio||1,2),Math.sqrt(1e7/(cw*ch))), Wp=Math.round(pwCss*dpr);
-  const list=per>1&&L+1<=BK.pages?[L,L+1]:[L], svgs=list.map(p=>BK.tk.renderToSVG(p));
+  const list=per>1&&L+1<=BK.pages?[L,L+1]:[L], svgs=list.map(p=>bkStyle(BK.tk.renderToSVG(p)));
   const m=svgs[0].match(/<g id="([^"]+)" class="measure"/); if(m)BK.anchor=m[1];
   const cs=[]; for(const s of svgs){cs.push(await osSvgToCanvas(s,Wp)); if(tok!==rtok)return null}
   cv.width=Wp*per; cv.height=cs[0].height; cv.style.width=cw+'px'; cv.style.height=ch+'px';
@@ -2813,6 +2825,132 @@ async function renderBook(tok){
 function bkPager(){ // '3–4 / 12'처럼 두 쪽 번호를 보여줘요
   $('#pgNow').textContent=BK.per>1&&S.page+1<=S.doc.n?S.page+'–'+(S.page+1):S.page;
 }
+function bkStyle(svg){ // 연습 중에는 지금 치는 음을 빨갛게 표시해요
+  if(!BK.hi||!BK.hi.length)return svg;
+  const css=BK.hi.map(id=>'#'+id+',#'+id+' *{color:#e5322d;fill:#e5322d}').join('');
+  return svg.replace(/(<svg[^>]*>)/,'$1<style>'+css+'</style>');
+}
+let bkHiT=0; function bkRedrawSoon(){ if(bkHiT)return; bkHiT=setTimeout(()=>{bkHiT=0;if(isXml())render()},90) }
+
+/*PRACTICE-CORE-START*/
+/* ---------- 연습 시작: 마이크로 연주를 듣고 지금 치는 음을 따라가요 ----------
+   소리에서 '새로 울린 음'의 음이름 분포(크로마)를 뽑아서, 악보에서 다음에 나올 음들과 비교해요. 순수 계산이라 따로 시험할 수 있어요. */
+const PR_FMIN=80, PR_FMAX=3000, PR_THR=.6, PR_THR_HI=.8, PR_FLOOR=6;
+function prChroma(mag,sr,fft){ // 크기 배열 → 12음 분포
+  const c=new Float32Array(12), bw=sr/fft, k0=Math.max(1,Math.ceil(PR_FMIN/bw)), k1=Math.min(mag.length-1,Math.floor(PR_FMAX/bw));
+  for(let k=k0;k<=k1;k++){const m=mag[k]; if(!(m>0))continue; const pos=12*Math.log2(k*bw/440)+69, p0=Math.floor(pos), fr=pos-p0, w=Math.sqrt(m);
+    c[((p0%12)+12)%12]+=w*(1-fr); c[(((p0+1)%12)+12)%12]+=w*fr}
+  return c;
+}
+function prNorm(c){let s=0;for(let i=0;i<12;i++)s+=c[i]*c[i]; s=Math.sqrt(s)||1; const o=new Float32Array(12); for(let i=0;i<12;i++)o[i]=c[i]/s; return o}
+function prExpected(midis){ // 악보의 음들이 낼 소리(배음 포함)의 12음 분포
+  const c=new Float32Array(12);
+  for(const m of midis){const f0=440*Math.pow(2,(m-69)/12); for(let h=1;h<=6;h++){const f=f0*h; if(f<PR_FMIN||f>PR_FMAX)continue; c[((Math.round(12*Math.log2(f/440)+69)%12)+12)%12]+=Math.pow(h,-.5)}}
+  return prNorm(c);
+}
+function prCos(a,b){let s=0;for(let i=0;i<12;i++)s+=a[i]*b[i];return s}
+class PrOnset{ // 새 음이 울린 순간 찾기(스펙트럼이 갑자기 늘어나는 곳)
+  constructor(){this.prev=null;this.h=[];this.f1=0;this.f2=0;this.last=-1e9;this.level=0}
+  push(mag,sr,fft,t){
+    const bw=sr/fft, k0=Math.max(1,Math.floor(100/bw)), k1=Math.min(mag.length-1,Math.floor(5000/bw)); if(!this.prev)this.prev=new Float32Array(mag.length);
+    let flux=0,e=0; for(let k=k0;k<=k1;k++){const a=Math.log1p(mag[k]*1000); e+=mag[k]; const d=a-this.prev[k]; if(d>0)flux+=d; this.prev[k]=a}
+    this.level=e; const h=this.h; h.push(flux); if(h.length>40)h.shift();
+    let m=0; for(const v of h)m+=v; m/=h.length; let sd=0; for(const v of h)sd+=(v-m)*(v-m); sd=Math.sqrt(sd/h.length);
+    const thr=Math.max(PR_FLOOR,m+3*sd); let hit=false;
+    if(this.f1>thr&&this.f1>=this.f2&&this.f1>=flux&&t-this.last>110){hit=true;this.last=t} // 한 프레임 전이 정점이었으면 새 음
+    this.f2=this.f1; this.f1=flux; return hit;
+  }
+}
+class PrFollower{ // 지금 악보의 어디쯤인지 따라가기
+  constructor(ev){this.ev=ev;this.exp=ev.map(e=>prExpected(e.midis));this.cur=-1;this.miss=0;this.cand=null}
+  match(chroma){
+    const c=prNorm(chroma), n=this.ev.length, E=this.exp;
+    if(this.cur>=0&&this.miss<3){ // 따라가는 중: 바로 다음 몇 음 안에서 찾아요
+      let best=-1,bs=0; for(let j=this.cur+1;j<=Math.min(n-1,this.cur+6);j++){const s=prCos(c,E[j])-.015*(j-this.cur-1); if(s>bs){bs=s;best=j}}
+      if(best>=0&&bs>=PR_THR){this.cur=best;this.miss=0;return{idx:best,sim:bs}}
+      this.miss++; return null;
+    }
+    if(this.cand){ // 처음이거나 놓쳤을 때: 후보 바로 뒤에서 한 번 더 맞아야 확정
+      let best=-1,bs=0; for(let j=this.cand.idx+1;j<=Math.min(n-1,this.cand.idx+4);j++){const s=prCos(c,E[j]); if(s>bs){bs=s;best=j}}
+      this.cand=null;
+      if(best>=0&&bs>=PR_THR){this.cur=best;this.miss=0;return{idx:best,sim:bs}}
+    }
+    const lo=this.cur>=0?Math.max(0,this.cur-12):0, hi=this.cur>=0?Math.min(n-1,this.cur+80):n-1; let best=-1,bs=0;
+    for(let j=lo;j<=hi;j++){const s=prCos(c,E[j]); if(s>bs){bs=s;best=j}}
+    if(best>=0&&bs>=PR_THR_HI)this.cand={idx:best,sim:bs};
+    return null;
+  }
+}
+/*PRACTICE-CORE-END*/
+
+function bkEvents(){ // 악보의 '음이 울리는 순간'을 순서대로 뽑아요(마디, 음높이, 요소 id)
+  const tk=BK.tk; let tm=tk.renderToTimemap({includeMeasures:true}); if(typeof tm==='string')tm=JSON.parse(tm);
+  const ev=[]; let meas='';
+  for(const e of tm){
+    if(e.measureOn)meas=e.measureOn; if(!e.on||!e.on.length)continue; const midis=[];
+    for(const id of e.on){let v=null; try{v=tk.getMIDIValuesForElement(id)}catch(x){} if(typeof v==='string'){try{v=JSON.parse(v)}catch(x){v=null}} if(v&&typeof v.pitch==='number')midis.push(v.pitch)}
+    if(midis.length)ev.push({ids:e.on.slice(),midis,measure:meas,page:0});
+  }
+  return ev;
+}
+function bkMapPages(){ // 지금 배치에서 각 음이 몇 쪽에 있는지, 쪽마다 마지막 마디는 무엇인지
+  if(!BK.events)return; BK.lastMeas={};
+  for(const e of BK.events){e.page=BK.tk.getPageWithElement(e.ids[0])||0; if(e.page)BK.lastMeas[e.page]=e.measure}
+}
+
+/* ---------- 연습 시작 (마이크) ---------- */
+const PR={on:false,ctx:null,stream:null,a1:null,a2:null,d1:null,d2:null,m1:null,m2:null,ring:[],det:null,fo:null,pend:null,timer:0,t0:0,lastSnd:0,statT:0,cur:-1};
+function pracStat(t){const el=$('#pStat'); if(!t){el.hidden=true;return} el.hidden=false; el.textContent=t}
+function pracUI(){
+  const b=$('#fPractice'); b.hidden=!isXml(); b.classList.toggle('on',PR.on); b.textContent=PR.on?'■ 연습 끝':'🎤 연습 시작';
+  b.setAttribute('aria-pressed',PR.on); if(!PR.on)pracStat('');
+}
+async function pracStart(){
+  if(PR.on)return;
+  if(!isXml()){toast('연습 시작은 코드 악보(책처럼 열기)에서 쓸 수 있어요');return}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast('이 브라우저에서는 마이크를 쓸 수 없어요');return}
+  try{if(!BK.events)BK.events=bkEvents()}catch(e){console.warn(e);toast('이 악보에서 음 정보를 읽지 못했어요');return}
+  if(!BK.events.length){toast('이 악보에는 연습할 음이 없어요');return}
+  bkMapPages(); if(F.on)fOn(false);
+  let stream; try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}
+  catch(e){toast('마이크를 켤 수 없어요. 주소창의 마이크 권한을 허용해 주세요',3600);return}
+  const Ctx=window.AudioContext||window.webkitAudioContext, ctx=new Ctx(); try{await ctx.resume()}catch(e){}
+  const src=ctx.createMediaStreamSource(stream), a1=ctx.createAnalyser(), a2=ctx.createAnalyser();
+  a1.fftSize=2048; a2.fftSize=8192; a1.smoothingTimeConstant=0; a2.smoothingTimeConstant=0; src.connect(a1); src.connect(a2);
+  const n1=a1.frequencyBinCount, n2=a2.frequencyBinCount;
+  Object.assign(PR,{on:true,ctx,stream,a1,a2,d1:new Float32Array(n1),d2:new Float32Array(n2),m1:new Float32Array(n1),m2:new Float32Array(n2),ring:[],det:new PrOnset(),fo:new PrFollower(BK.events),pend:null,t0:performance.now(),lastSnd:performance.now(),statT:0,cur:-1});
+  PR.timer=setInterval(pracTick,25); pracUI(); pracStat('듣는 중이에요. 첫 음부터 쳐 주세요'); toast('연습을 시작해요. 악보 첫 음부터 쳐 보세요',2600);
+}
+function pracStop(){
+  if(!PR.on)return; PR.on=false; clearInterval(PR.timer); try{PR.stream.getTracks().forEach(t=>t.stop())}catch(e){} try{PR.ctx.close()}catch(e){}
+  PR.ctx=PR.stream=PR.a1=PR.a2=PR.fo=PR.pend=null; BK.hi=null; pracUI(); if(isXml())bkRedrawSoon();
+}
+function pracTick(){
+  if(!PR.on)return; const now=performance.now(), sr=PR.ctx.sampleRate;
+  PR.a1.getFloatFrequencyData(PR.d1); for(let i=0;i<PR.d1.length;i++)PR.m1[i]=Math.pow(10,PR.d1[i]/20);
+  PR.a2.getFloatFrequencyData(PR.d2); for(let i=0;i<PR.d2.length;i++)PR.m2[i]=Math.pow(10,PR.d2[i]/20);
+  PR.ring.push(Float32Array.from(PR.m2)); if(PR.ring.length>5)PR.ring.shift(); // 0.1초 전 소리를 기준으로 '새로 늘어난 소리'만 봐요
+  if(PR.det.push(PR.m1,sr,PR.a1.fftSize,now)&&!PR.pend)PR.pend={fire:now+110,base:PR.ring[0]};
+  if(PR.det.level>0.02)PR.lastSnd=now;
+  if(PR.pend&&now>=PR.pend.fire){
+    const D=new Float32Array(PR.m2.length), B=PR.pend.base; for(let k=0;k<D.length;k++)D[k]=Math.max(0,PR.m2[k]-.9*B[k]); PR.pend=null;
+    const r=PR.fo.match(prChroma(D,sr,PR.a2.fftSize)); if(r)pracMoved(r.idx);
+  }
+  if(now-PR.statT>400){PR.statT=now;
+    if(now-PR.lastSnd>6000)pracStat('소리가 잘 안 들려요. 마이크와 소리 크기를 확인해 주세요');
+    else if(PR.fo.cur<0)pracStat('듣는 중이에요. 첫 음부터 쳐 주세요');
+  }
+}
+function pracMoved(idx){ // 지금 치는 음 표시 + 쪽 넘기기
+  PR.cur=idx; const e=BK.events[idx]; BK.hi=e.ids; bkRedrawSoon();
+  pracStat('연습 중 · '+(idx+1)+' / '+BK.events.length+'번째 음'+(PR.fo.miss>=3?' (놓쳤어요, 다시 찾는 중)':''));
+  const per=BK.per, L=S.page, last=Math.min(BK.pages,L+per-1), pg=e.page; if(!pg)return;
+  let t=L;
+  if(pg<L||pg>last)t=per>1&&pg%2===0?pg-1:pg; // 다른 쪽을 치고 있으면 그 쪽으로
+  else if(pg===last&&last<BK.pages&&BK.lastMeas[last]===e.measure)t=L+per; // 보이는 마지막 마디에 들어서면 다음 쪽으로
+  if(t!==L){BK.dir=t>L?1:-1; S.page=t; render(); zoomTop()}
+}
+$('#fPractice').onclick=()=>PR.on?pracStop():pracStart();
 
 function pdOpen(x,from){
   pdCur=x; pdFrom=from; $('#pdOpen').textContent='바로 열기'; $('#pdTitle').textContent=pdName(x.title);
