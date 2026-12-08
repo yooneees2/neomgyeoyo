@@ -186,6 +186,9 @@ textarea.note:focus,#pop textarea:focus{outline:2px solid var(--ink);outline-off
 #playSeg button{border:0;background:transparent;border-radius:999px;padding:6px 14px;font:inherit;font-size:13px;font-weight:600;color:var(--soft);cursor:pointer}
 #playSeg button[aria-checked="true"]{background:var(--ink);color:#fff}
 #tools .tl.bandOnly{display:none} body.band #tools .tl.bandOnly{display:flex}
+#kbHint{position:absolute;left:14px;bottom:12px;z-index:5;display:none;gap:6px 12px;flex-wrap:wrap;max-width:calc(50% - 170px);padding:7px 12px;background:rgba(255,255,255,.92);border:1px solid var(--line2);border-radius:14px;font-size:12px;color:var(--soft);box-shadow:0 6px 18px rgba(0,0,0,.08);pointer-events:none}
+#kbHint b{display:inline-block;min-width:20px;padding:1px 6px;margin-right:4px;text-align:center;border:1px solid var(--line2);border-bottom-width:2px;border-radius:6px;background:#fff;color:var(--ink);font:inherit;font-weight:700}
+@media (max-width:900px),(pointer:coarse){#kbHint{display:none!important}}
 #bandHi{position:absolute;z-index:3;display:none;pointer-events:none;background:rgba(229,50,45,.13);border-bottom:3px solid var(--red);border-radius:4px;transition:left .12s,top .12s,width .12s,height .12s}
 #bandLayer{position:absolute;inset:0;z-index:4;display:none;cursor:pointer}
 body.band.bandReady #bandLayer{display:block}
@@ -666,6 +669,7 @@ input.rentitle{font:inherit;font-family:var(--disp);font-size:inherit;border:0;b
 
       <div id="playSeg" role="radiogroup" aria-label="연습 방식"><button type="button" role="radio" data-play="solo" aria-checked="true">독학</button><button type="button" role="radio" data-play="band" aria-checked="false">합주</button></div>
       <div id="bandCount" aria-hidden="true"></div>
+      <div id="kbHint" aria-label="단축키 안내"></div>
       <div id="zoomBox"><div id="paper">
         <canvas id="cv"></canvas>
         <div id="bandHi"></div><div id="bandLayer" title="이 마디부터 반주"></div>
@@ -674,7 +678,7 @@ input.rentitle{font:inherit;font-family:var(--disp);font-size:inherit;border:0;b
       </div></div>
 
       <button class="navbtn" id="prevBtn" title="이전 (←)">‹</button>
-      <button class="navbtn" id="nextBtn" title="다음 (→ / Space)">›</button>
+      <button class="navbtn" id="nextBtn" title="다음 (→)">›</button>
       <div class="pager" id="pager" style="display:none">
         <button class="btn sm" id="firstBtn">처음</button>
         <span><b id="pgNow">1</b> / <span id="pgAll">1</span></span><span class="tag" id="pgPart" style="display:none"></span>
@@ -1112,7 +1116,12 @@ window.addEventListener('keydown',e=>{
   if($('#libModal').style.display==='flex'){if(e.key==='Escape'){if(S.libSelMode)toggleSelMode();else if(S.libView!=null){S.libView=null;renderLib()}else closeLib()}return}
   if(e.key==='Escape'&&S.tool){closeTool();return}
   if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;
-  if(['ArrowRight','PageDown',' '].includes(e.key)){e.preventDefault();go(S.page+1)}
+  if(e.key===' '){ // 스페이스: 합주모드의 반주 시작/멈춤. 쪽 넘기기는 방향키
+    e.preventDefault(); if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+    if(S.play==='band'&&S.doc&&S.doc.type!=='chord'){if(BAND.data)BAND.on?BAND.stop():BAND.start(BAND.at||0); else toast(BAND.busy?'반주를 준비하고 있어요':'이 악보는 반주가 없어요',1800)}
+    else if(S.doc&&S.doc.type!=='chord')toast('쪽 넘기기는 ← → 방향키예요. 스페이스는 합주모드의 반주 시작·멈춤이에요',2600);
+  }
+  else if(['ArrowRight','PageDown'].includes(e.key)){e.preventDefault();go(S.page+1)}
   else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();go(S.page-1)}
   else if(e.key==='Home'){go(1)}
   else if(!e.metaKey&&!e.ctrlKey&&(e.key==='+'||e.key==='=')){setZoom((S.zoom||1)*1.25)}
@@ -1794,7 +1803,7 @@ function applyView(){
   else{
     $$('.navbtn').forEach(b=>b.style.display=hasDoc?'':'none'); $('#playSeg').style.display=hasDoc?'flex':'none'; $('#paper').style.display=hasDoc?'block':'none'; $('#zoomBox').style.display=hasDoc?'flex':'none'; $('#pager').style.display=hasDoc?'flex':'none';
   }
-  $('main').classList.toggle('recOnly',rec); $('#recLib').style.display=rec?'block':'none'; $('#stage').style.display=rec?'none':'';
+  kbHint(); $('main').classList.toggle('recOnly',rec); $('#recLib').style.display=rec?'block':'none'; $('#stage').style.display=rec?'none':'';
 }
 function enterChord(){
   if(S.view==='chord')return;
@@ -2781,7 +2790,7 @@ const BAND={data:null,key:'',busy:null,on:false,ac:null,t0:0,a0:0,ni:0,timer:0,r
     $('#bandMsg').textContent=this.busy?'반주를 준비하고 있어요… 처음 한 번은 10초쯤 걸려요':noDoc?'악보를 열면 반주가 나와요':set?'여러 곡 이어보기에선 반주가 안 나와요. 곡을 하나만 열어 주세요':this.err?'반주를 만들지 못했어요. 인터넷 연결을 확인해 주세요':'이 악보는 PDF·사진이라 음 정보가 없어서 반주를 만들 수 없어요. 홈에서 공개 악보(피아노·가곡)를 찾으면 반주가 나와요';
     $('#bandFind').style.display=(!ok&&!this.busy&&!noDoc&&!set)?'':'none'; $('#bandMet').style.display=(!ok&&!this.busy&&!noDoc)?'':'none';
     this.err=false;
-    if(ok){$('#bandAll').textContent=d.meas.length; $('#bandPlay').textContent=this.on?'❚❚ 멈춤':'▶ 반주 시작'; $('#bandPlay').setAttribute('aria-pressed',this.on)}
+    if(ok){$('#bandAll').textContent=d.meas.length; $('#bandPlay').textContent=this.on?'❚❚ 멈춤 (Space)':'▶ 반주 시작 (Space)'; $('#bandPlay').setAttribute('aria-pressed',this.on)}
     $('#bandSpeed').innerHTML=[0.5,0.75,0.9,1].map(v=>`<button type="button" role="radio" class="chip ${v===this.speed?'on':''}" aria-checked="${v===this.speed}" data-v="${v}">${Math.round(v*100)}%</button>`).join('');
     $$('#bandSpeed .chip').forEach(c=>c.onclick=()=>{const was=this.on, at=this.pos(); this.speed=+c.dataset.v; store.set('nm-band-speed',this.speed); if(was){this.stop();this.start(at,false)} this.ui()});
     $d('#toolBand').classList.toggle('live',this.on);
@@ -2843,8 +2852,13 @@ const BAND={data:null,key:'',busy:null,on:false,ac:null,t0:0,a0:0,ni:0,timer:0,r
     this.stop(true); this.mi=o.i; this.at=o.m.t; this.paint(); this.start(o.m.t);
   }
 };
+function kbHint(){ // 화면 왼쪽 아래 단축키 안내 (모드마다 달라요)
+  const h=$('#kbHint'), on=S.doc&&S.doc.type!=='chord'&&S.view!=='chord';
+  h.innerHTML=S.play==='band'?'<span><b>Space</b>반주 시작·멈춤</span><span><b>←</b><b>→</b>쪽 이동</span><span><b>+</b><b>−</b>확대·축소</span>':'<span><b>←</b><b>→</b>다음·이전 쪽 (또는 "넘겨")</span><span><b>+</b><b>−</b>확대·축소</span><span><b>0</b>화면에 맞춤</span>';
+  h.style.display=on?'flex':'none';
+}
 function setPlay(v){
-  S.play=v; store.set('nm-play',v); document.body.classList.toggle('band',v==='band');
+  S.play=v; store.set('nm-play',v); kbHint(); document.body.classList.toggle('band',v==='band');
   $$('#playSeg button').forEach(b=>b.setAttribute('aria-checked',b.dataset.play===v));
   if(v==='band'){if(S.voice){stopVoice();syncVoice();toast('합주모드에선 반주가 악보를 넘겨 줘요. 음성 넘기기는 껐어요',3200)} if(S.doc&&S.doc.type!=='chord'){if(S.tool!=='band')setTool('band'); BAND.prepare()}}
   else{BAND.stop(); BAND.paint(); if(S.tool==='band')closeTool()}
