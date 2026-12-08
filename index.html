@@ -2602,7 +2602,7 @@ function pdCard(x){
 let pdCur=null,pdFrom=null,pdBusy=false;
 
 /* ---------- OpenScore 가곡 악보 (저작권 없음 CC0) : 곡 목록 + 앱 안에서 악보 그리기 ---------- */
-const OS_RAW='https://raw.githubusercontent.com/OpenScore/Lieder/', OS_PIANO='https://raw.githubusercontent.com/musetrainer/library/', VRV_URL='https://cdn.jsdelivr.net/npm/verovio@6.4.1/dist/verovio-toolkit-wasm.js';
+const OS_RAW='https://raw.githubusercontent.com/OpenScore/Lieder/', OS_PIANO='https://raw.githubusercontent.com/musetrainer/library/', VRV_URL='https://cdn.jsdelivr.net/npm/verovio@6.4.1/dist/verovio-toolkit-wasm.js', S2P_URL='https://cdn.jsdelivr.net/npm/svg2pdf.js@2.5.0/dist/svg2pdf.umd.min.js';
 function osLoad(){
   if(OS.cat)return Promise.resolve(OS.cat);
   return OS.load||(OS.load=fetch('openscore-lieder.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw new Error('http '+r.status);return r.json()}).then(d=>{
@@ -2653,14 +2653,46 @@ function osSvgToCanvas(svg,W){
     im.onload=()=>{const w=im.naturalWidth||945,h=im.naturalHeight||1337,c=document.createElement('canvas'); c.width=W; c.height=Math.round(W*h/w); const g=c.getContext('2d'); g.fillStyle='#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(u); ok(c)};
     im.onerror=()=>{URL.revokeObjectURL(u);no(new Error('svg'))}; im.src=u});
 }
+function osS2p(){ // SVG → PDF 변환 도구(svg2pdf)는 공개 악보를 처음 열 때만 불러와요
+  if(window.svg2pdf)return Promise.resolve();
+  return OS.s2p||(OS.s2p=new Promise((ok,no)=>{const s=document.createElement('script'); s.src=S2P_URL; s.onload=ok; s.onerror=()=>no(new Error('svg2pdf load')); document.head.appendChild(s)}).catch(e=>{OS.s2p=null;throw e}));
+}
+// 악보 글꼴(SMuFL) 문자는 PDF 기본 글꼴에 없어서 깨져요 → 빠르기표 음표는 'M.M.', 코드의 ♭♯은 b·#으로 바꿔 글자로 남겨요(키 바꾸기가 그대로 읽어요)
+const OS_PUA={0xE260:'b',0xE261:'',0xE262:'#',0xE263:'x',0xE264:'bb'};
+function osPlainText(el){
+  el.querySelectorAll('text,tspan').forEach(t=>{
+    if(t.querySelector('tspan')||!/[\uE000-\uF8FF]/.test(t.textContent))return;
+    let mm=false; // 빠르기표 음표(·점)는 'M.M.' 한 번으로
+    t.textContent=[...t.textContent].map(c=>{const u=c.codePointAt(0); if(u<0xE000||u>0xF8FF)return c; if(u>=0xECA0&&u<=0xECBF){if(mm)return '';mm=true;return 'M.M.'} return OS_PUA[u]??''}).join('');
+    if(/leipzig|bravura/i.test(t.getAttribute('font-family')||'')){ // 글꼴·크기를 같은 줄의 다른 글자에 맞춰요
+      t.removeAttribute('font-family'); const tx=t.closest('text'), ref=tx&&[...tx.querySelectorAll('tspan[font-size]')].find(o=>o!==t&&!/[\uE000-\uF8FF]/.test(o.textContent)&&parseFloat(o.getAttribute('font-size'))>0);
+      if(ref)t.setAttribute('font-size',ref.getAttribute('font-size'))}
+  });
+  return el;
+}
+async function osVecPdf(svgs,J){ // Verovio가 그린 SVG를 픽셀로 굳히지 않고 벡터 PDF로 담아요 → 확대해도 음표·글자가 깨지지 않아요
+  await osS2p(); let pdf=null;
+  for(const svg of svgs){
+    const el=osPlainText(new DOMParser().parseFromString(svg,'image/svg+xml').documentElement);
+    const w=parseFloat(el.getAttribute('width'))||945, h=parseFloat(el.getAttribute('height'))||1337;
+    if(!pdf)pdf=new J({unit:'pt',format:[w,h],orientation:'p',compress:true}); else pdf.addPage([w,h],'p');
+    await pdf.svg(el,{x:0,y:0,width:w,height:h}); await new Promise(r=>setTimeout(r,0));
+  }
+  return pdf.output('blob');
+}
 async function osMake(x){
   if(OS.files[x.path])return OS.files[x.path];
   const url=x.url;
   const [buf,tk]=await Promise.all([fetch(url).then(r=>{if(!r.ok)throw new Error('http '+r.status);return r.arrayBuffer()}),osVrv()]);
   if(!tk.loadZipDataBuffer(buf))throw new Error('load'); const n=tk.getPageCount(); if(!n)throw new Error('pages');
-  const cs=[]; for(let i=1;i<=n;i++){cs.push(await osSvgToCanvas(tk.renderToSVG(i),1500)); await new Promise(r=>setTimeout(r,0))}
-  const W=cs[0].width,H=cs[0].height, J=window.jspdf&&window.jspdf.jsPDF; let file;
+  const svgs=[]; for(let i=1;i<=n;i++)svgs.push(tk.renderToSVG(i));
+  const J=window.jspdf&&window.jspdf.jsPDF; let file;
   const nm=(x.title+(x.comp?' ('+(x.ko||x.comp)+')':'')).replace(/[\\/:*?"<>|]/g,' ').slice(0,80);
+  if(J){try{const bl=await osVecPdf(svgs,J); const prev=await osSvgToCanvas(svgs[0],1000);
+    return OS.files[x.path]={file:new File([bl],nm+'.pdf',{type:'application/pdf',lastModified:1}),preview:prev.toDataURL('image/jpeg',.9),pages:n}}
+    catch(e){console.warn('벡터 PDF 실패 → 이미지로 만들어요',e)}}
+  const cs=[]; for(let i=1;i<=n;i++){cs.push(await osSvgToCanvas(svgs[i-1],1500)); await new Promise(r=>setTimeout(r,0))}
+  const W=cs[0].width,H=cs[0].height;
   if(J){const pdf=new J({unit:'px',format:[W,H],orientation:'p',hotfixes:['px_scaling'],compress:true}); cs.forEach((c,i)=>{if(i)pdf.addPage([W,H],'p'); pdf.addImage(c.toDataURL('image/jpeg',.93),'JPEG',0,0,W,H,undefined,'FAST')}); file=new File([pdf.output('blob')],nm+'.pdf',{type:'application/pdf',lastModified:1})}
   else{const bl=await new Promise(r=>cs[0].toBlob(r,'image/png')); file=new File([bl],nm+'.png',{type:'image/png',lastModified:1})}
   return OS.files[x.path]={file,preview:cs[0].toDataURL('image/jpeg',.9),pages:n};
