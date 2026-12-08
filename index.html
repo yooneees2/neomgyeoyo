@@ -1050,7 +1050,7 @@ async function render(){
   }
   if(tok!==rtok)return;
   const p=$('#paper'); p.style.width=cw+'px'; p.style.height=ch+'px'; p.classList.toggle('zoomed',z>1.001);
-  updatePager(); updateZoomUI(); BAND.paint();
+  updatePager(); updateZoomUI(); BAND.paint(BAND.on);
   // 원본 그림을 따로 보관해 두고, 키 바꾸기 탭이면 코드를 찾아 바꿔 그림
   S.base=document.createElement('canvas'); S.base.width=cv.width; S.base.height=cv.height; S.base.getContext('2d').drawImage(cv,0,0);
   if(S.tab==='key')await keyOverlay(tok); else buildEditLayer();
@@ -2812,7 +2812,7 @@ const BAND={data:null,key:'',busy:null,on:false,ac:null,t0:0,a0:0,ni:0,timer:0,r
     if(!this.on)return; const d=this.data, t=this.pos();
     if(t>=d.end+300){this.stop(); this.at=0; toast('끝까지 쳤어요! 처음부터 다시 하려면 ▶를 눌러요',3000); return}
     let i=this.mi<0?0:this.mi; if(d.meas[i]&&d.meas[i].t>t)i=0; while(i+1<d.meas.length&&d.meas[i+1].t<=t)i++;
-    if(i!==this.mi&&t>=d.meas[0].t-1){this.mi=i; const m=d.meas[i]; if(m.p!==S.page){S.page=m.p; render()} this.paint(true)}
+    if(i!==this.mi&&t>=d.meas[0].t-1){this.mi=i; const m=d.meas[i]; if(m.p!==S.page){S.page=m.p; $('#zoomBox').scrollTo({top:0,left:0,behavior:'instant'}); render()} this.paint(true)}
     $('#bandMeas').textContent=Math.max(1,this.mi+1); $('#bandTime').textContent=fmtT(Math.max(0,t)/1000/this.speed); $('#bandProg').style.width=Math.min(100,t/d.end*100)+'%';
     this.raf=requestAnimationFrame(()=>this.tick());
   },
@@ -2820,7 +2820,16 @@ const BAND={data:null,key:'',busy:null,on:false,ac:null,t0:0,a0:0,ni:0,timer:0,r
     const hi=$('#bandHi'), d=this.data, m=d&&this.mi>=0?d.meas[this.mi]:null;
     if(!m||m.p!==S.page||S.play!=='band'){hi.style.display='none';return}
     Object.assign(hi.style,{display:'block',left:m.x*100+'%',top:m.y*100+'%',width:m.w*100+'%',height:m.h*100+'%'});
-    if(scroll&&(S.zoom||1)>1.001)hi.scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'});
+    if(scroll&&(S.zoom||1)>1.001)this.follow(m);
+  },
+  follow(m){ // 확대해 있으면 지금 마디가 화면 가운데 근처에 오도록 따라가요 (줄이 바뀔 때·옆으로 벗어날 때만 움직여서 덜 흔들려요)
+    const box=$('#zoomBox'), b=box.getBoundingClientRect(), pr=$('#paper').getBoundingClientRect(); // 불 켜는 상자는 움직이는 중일 수 있어서 마디 위치로 직접 계산해요
+    const r={left:pr.left+m.x*pr.width, top:pr.top+m.y*pr.height, width:m.w*pr.width, height:m.h*pr.height}; r.right=r.left+r.width; r.bottom=r.top+r.height; if(!r.width)return;
+    let dx=0, dy=0, cy=r.top+r.height/2-b.top, wide=r.width>b.width*0.85;
+    if(cy<b.height*0.2||cy>b.height*0.6||r.bottom>b.bottom-20)dy=cy-b.height*0.35; // 지금 줄을 위쪽 1/3 지점으로
+    if(wide){if(Math.abs(r.left-b.left-b.width*0.06)>b.width*0.04)dx=r.left-b.left-b.width*0.06}
+    else if(r.left<b.left+b.width*0.06||r.right>b.right-b.width*0.06)dx=r.left+r.width/2-b.left-b.width/2;
+    if(Math.abs(dx)>2||Math.abs(dy)>2)box.scrollBy({left:dx,top:dy,behavior:'smooth'});
   },
   stop(quiet){
     if(this.on)this.at=this.pos(); this.on=false; this.counting=false; clearInterval(this.timer); cancelAnimationFrame(this.raf); $('#bandCount').style.display='none';
