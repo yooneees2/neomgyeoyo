@@ -78,17 +78,12 @@ main{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start
 }
 #stage.beat{border-color:rgba(229,50,45,.35)}
 #stage.beat.accent{border-color:var(--red);box-shadow:0 0 0 4px rgba(229,50,45,.22)}
-#scroller{position:absolute;inset:0;display:flex;overflow:hidden;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin}
-#scroller.zoomed{overflow:auto;cursor:grab;touch-action:none}
-#scroller.zoomed.drag{cursor:grabbing;user-select:none}
 #paper{position:relative;display:none;flex:none;margin:auto;background:#fff;border-radius:4px;box-shadow:0 18px 44px rgba(0,0,0,.16)}
 #paper.zoomed #tapL,#paper.zoomed #tapR{display:none}
-.zoombar{position:absolute;top:12px;right:14px;z-index:5;display:flex;align-items:center;background:#fff;color:var(--ink);border-radius:999px;border:1px solid var(--line2);box-shadow:0 6px 18px rgba(0,0,0,.1);overflow:hidden}
-.zoombar button{border:0;background:transparent;color:inherit;font:inherit;min-width:40px;height:36px;padding:0 10px;font-size:18px;line-height:1;cursor:pointer}
-.zoombar button:hover:not(:disabled){background:var(--g1)}
-.zoombar button:disabled{opacity:.35;cursor:default}
-.zoombar #zoomVal{font-size:13px;font-weight:700;min-width:56px;border-left:1px solid var(--line2);border-right:1px solid var(--line2)}
-.followbar{top:58px}
+.followbar{position:absolute;top:12px;right:14px;z-index:5;display:flex;align-items:center;background:#fff;color:var(--ink);border-radius:999px;border:1px solid var(--line2);box-shadow:0 6px 18px rgba(0,0,0,.1);overflow:hidden}
+.followbar button{border:0;background:transparent;color:inherit;font:inherit;min-width:40px;height:36px;padding:0 10px;line-height:1;cursor:pointer}
+.followbar button:hover:not(:disabled){background:var(--g1)}
+.followbar button:disabled{opacity:.35;cursor:default}
 .followbar button{font-size:13px;font-weight:600;white-space:nowrap}
 .followbar #fCtl{display:flex;align-items:center;border-left:1px solid var(--line2)}
 .followbar #fCtl[hidden]{display:none}
@@ -99,6 +94,13 @@ main{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start
 #readLine::before{content:"";position:absolute;left:0;right:0;top:-1.5px;height:3px;background:var(--red);opacity:.8;box-shadow:0 0 0 1px rgba(255,255,255,.7)}
 #readLine::after{content:"치는 곳";position:absolute;left:10px;top:-11px;font-size:11px;font-weight:700;color:#fff;background:var(--red);border-radius:999px;padding:2px 8px}
 #cv{display:block;border-radius:4px}
+#zoomBox{position:absolute;inset:0;overflow:auto;display:none;flex-direction:column;padding:15px;touch-action:pan-x pan-y;-webkit-overflow-scrolling:touch}
+#zoomBox #paper{margin:auto}
+#paper.zoomed #tapL,#paper.zoomed #tapR{display:none}
+.zm{display:flex;align-items:center;gap:2px;border-left:1px solid var(--line2);padding-left:8px}
+.zm button{min-width:30px;height:30px;border:0;border-radius:999px;background:transparent;color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
+.zm button:hover{background:var(--g1)}
+.zm #zFit{font-size:12px;min-width:48px;font-variant-numeric:tabular-nums}
 #tapL,#tapR{position:absolute;top:0;bottom:0;width:28%;z-index:2}
 #tapL{left:0;cursor:w-resize}#tapR{right:0;cursor:e-resize}
 #paper.memomode #tapL,#paper.memomode #tapR{display:none}
@@ -117,6 +119,8 @@ main{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start
 .pager .btn{background:transparent;color:var(--ink);border-color:var(--line2)}
 .pager .btn:hover{background:var(--g1)}
 .pager b{font-weight:700;font-size:15px}
+.pager,.pager .btn{white-space:nowrap}
+@media (max-width:520px){.pager{gap:6px;padding:5px 6px 5px 8px}.zm{padding-left:4px}.zm button{min-width:28px}}
 .welcome{text-align:left;padding:24px 40px;width:100%;max-width:760px;color:var(--ink)}
 .welcome .brandmini{display:flex;align-items:center;gap:12px;font-family:var(--disp);font-size:28px;margin-bottom:6px}
 .welcome .hnote{height:.78em;width:auto;margin-left:.08em;vertical-align:-.02em}
@@ -661,15 +665,13 @@ input.rentitle{font:inherit;font-family:var(--disp);font-size:inherit;border:0;b
         </div>
       </div>
 
-      <div id="scroller">
-        <div id="paper">
-          <canvas id="cv"></canvas>
-          <div id="tapL" title="이전 페이지"></div>
-          <div id="tapR" title="다음 페이지"></div>
-        </div>
-      </div>
+      <div id="zoomBox"><div id="paper">
+        <canvas id="cv"></canvas>
+        <div id="tapL" title="이전 페이지"></div>
+        <div id="tapR" title="다음 페이지"></div>
+      </div></div>
       <div id="readLine" aria-hidden="true"></div>
-      <div class="zoombar followbar" id="followBar" role="group" aria-label="악보 따라가기" style="display:none">
+      <div class="followbar" id="followBar" role="group" aria-label="악보 따라가기" style="display:none">
         <button type="button" id="fToggle" aria-pressed="false" title="따라가기 (P)">따라가기</button>
         <span id="fCtl" hidden>
           <button type="button" id="fPlay" aria-label="자동 스크롤 시작" title="자동 스크롤 시작/멈춤 (P)">▶</button>
@@ -678,17 +680,13 @@ input.rentitle{font:inherit;font-family:var(--disp);font-size:inherit;border:0;b
           <button type="button" id="fFast" title="더 빠르게">빠르게</button>
         </span>
       </div>
-      <div class="zoombar" id="zoomBar" role="group" aria-label="악보 확대·축소" style="display:none">
-        <button type="button" id="zoomOut" aria-label="축소" title="축소 (-)">−</button>
-        <button type="button" id="zoomVal" aria-label="화면에 맞추기" title="화면에 맞추기 (0)">100%</button>
-        <button type="button" id="zoomIn" aria-label="확대" title="확대 (+)">+</button>
-      </div>
 
       <button class="navbtn" id="prevBtn" title="이전 (←)">‹</button>
       <button class="navbtn" id="nextBtn" title="다음 (→ / Space)">›</button>
       <div class="pager" id="pager" style="display:none">
         <button class="btn sm" id="firstBtn">처음</button>
         <span><b id="pgNow">1</b> / <span id="pgAll">1</span></span><span class="tag" id="pgPart" style="display:none"></span>
+        <span class="zm"><button type="button" id="zOut" title="축소 (-)" aria-label="축소">−</button><button type="button" id="zFit" title="화면에 맞추기 (0)" aria-label="화면에 맞추기">100%</button><button type="button" id="zIn" title="확대 (+)" aria-label="확대">+</button></span>
       </div>
     </div>
     <div id="recLib" style="display:none"><h2 class="jua" style="font-size:24px;margin:0 0 14px">녹음함</h2><ul id="takeList"></ul></div>
@@ -933,9 +931,9 @@ async function openFiles(fileList){
 function openDemo(){S.doc={type:'demo',n:3};S.docId='demo';S.docName='데모';S.libId=null;S.page=1;afterOpen()}
 function afterOpen(){
   if(S.tab==='rec'||S.tab==='home')S.tab='turn'; // 홈·녹음함에서 악보를 열면 악보 넘기기 화면으로
-  S.view='pdf'; S.prev=null; S.kOff=0; S.inst=0; S.capo=0; S.edit=false; $('#tgEdit').checked=false; $('#libModal').style.display='none';
+  S.view='pdf'; S.zoom=1; S.prev=null; S.kOff=0; S.inst=0; S.capo=0; S.edit=false; $('#tgEdit').checked=false; $('#libModal').style.display='none';
   S.lastPart=null; const fk=S.fileKey[keyId()]; S.kIdx=fk?fk.idx:0; S.kMinor=fk?fk.minor:false;
-  S.zoom=1; zoomUI(); zoomTop(); // 새 악보는 화면에 맞춰서 시작해요
+  S.zoom=1; updateZoomUI(); zoomTop(); // 새 악보는 화면에 맞춰서 시작해요
   if(S.tab==='key'&&S.tool!=='key')S.tab='turn';
   applyView(); render(); updateKeyUI(); mascot('turn'); keyHint();
   if(!S.mode) setTimeout(openModal,300);
@@ -994,46 +992,45 @@ const ckey=(p=S.page)=>{if(S.doc&&S.doc.type==='set'){const P=curPart(p);return 
 const keyId=()=>S.doc&&S.doc.type!=='chord'?curPart().id:S.docId; // 원래 키는 악보마다 따로 기억해요
 
 /* ---------- 렌더 ---------- */
-let rtok=0, rtask=null;
+let rtok=0, rtask=null; const MAXPX=16e6;
 async function render(){
   if(!S.doc||S.doc.type==='chord')return;
   const tok=++rtok, stage=$('#stage');
-  const maxW=stage.clientWidth-30, maxH=stage.clientHeight-30;
-  const dpr0=Math.min(window.devicePixelRatio||1,2), cv=$('#cv'), Z=S.zoom||1;
-  const capD=(w,h)=>Math.min(dpr0,Math.sqrt(1e7/(w*h))); // 확대해도 캔버스가 너무 커지지 않게(약 1천만 픽셀) 선명도를 조금 낮춰요
-  let cw,ch,dpr=dpr0; const P=curPart();
+  const maxW=stage.clientWidth-30, maxH=stage.clientHeight-30, z=S.zoom||1;
+  const dpr=Math.min(window.devicePixelRatio||1,2), cv=$('#cv');
+  const px=(w,h)=>Math.min(dpr,Math.sqrt(MAXPX/(w*h))); // 아주 크게 확대해도 캔버스 한도를 넘지 않게
+  let cw,ch; const P=curPart();
   if(S.doc.type==='xml'){ // 코드(MusicXML) 악보: 책처럼 다시 배치해서 그려요
     const r=await renderBook(tok); if(!r||tok!==rtok)return;
-    const p=$('#paper'); p.style.width=r.cw+'px'; p.style.height=r.ch+'px'; S.base=null; updatePager(); bkPager(); return;
+    const p=$('#paper'); p.style.width=r.cw+'px'; p.style.height=r.ch+'px'; p.classList.remove('zoomed'); S.base=null; updatePager(); bkPager(); updateZoomUI(); return;
   }
   if(S.doc.type==='set'&&S.lastPart!==P.id){ // 다른 악보로 넘어가면 그 악보의 원래 키로 바꿔요
     S.lastPart=P.id; const fk=S.fileKey[P.id]; S.kIdx=fk?fk.idx:0; S.kMinor=fk?fk.minor:false; if(S.tab==='key')updateKeyUI();
   }
   if(P.kind==='pdf'){
     const pg=await P.pdf.getPage(P.lp), v0=pg.getViewport({scale:1});
-    const sc=Math.min(maxW/v0.width,maxH/v0.height)*Z; cw=v0.width*sc; ch=v0.height*sc; dpr=capD(cw,ch);
-    const vp=pg.getViewport({scale:sc*dpr});
+    const sc=Math.min(maxW/v0.width,maxH/v0.height)*z; cw=v0.width*sc; ch=v0.height*sc;
+    const vp=pg.getViewport({scale:sc*px(cw,ch)}); // 확대 배율에 맞춰 PDF를 새로 그려서 글자·음표가 깨지지 않아요
     if(tok!==rtok)return;
     if(rtask){try{rtask.cancel()}catch(e){}}
-    const oc=document.createElement('canvas'); oc.width=vp.width; oc.height=vp.height; // 따로 그린 뒤 한 번에 바꿔서 확대할 때 화면이 깜빡이지 않게 해요
-    rtask=pg.render({canvasContext:oc.getContext('2d'),viewport:vp});
+    const off=document.createElement('canvas'); off.width=Math.round(vp.width); off.height=Math.round(vp.height);
+    rtask=pg.render({canvasContext:off.getContext('2d'),viewport:vp});
     try{await rtask.promise}catch(e){return}
     if(tok!==rtok)return;
-    cv.width=oc.width; cv.height=oc.height; cv.getContext('2d').drawImage(oc,0,0);
-    cv.style.width=cw+'px'; cv.style.height=ch+'px';
+    cv.width=off.width; cv.height=off.height; cv.style.width=cw+'px'; cv.style.height=ch+'px'; cv.getContext('2d').drawImage(off,0,0);
   }else if(P.kind==='img'){
-    const im=P.im, sc=Math.min(maxW/im.naturalWidth,maxH/im.naturalHeight)*Z;
-    cw=im.naturalWidth*sc; ch=im.naturalHeight*sc; dpr=capD(cw,ch);
-    cv.width=Math.round(cw*dpr); cv.height=Math.round(ch*dpr); cv.style.width=cw+'px'; cv.style.height=ch+'px';
+    const im=P.im, sc=Math.min(maxW/im.naturalWidth,maxH/im.naturalHeight)*z;
+    cw=im.naturalWidth*sc; ch=im.naturalHeight*sc; const r=Math.min(px(cw,ch),Math.max(1,im.naturalWidth/cw)); // 이미지는 원본보다 크게 그려도 선명해지지 않아요
+    cv.width=Math.round(cw*r); cv.height=Math.round(ch*r); cv.style.width=cw+'px'; cv.style.height=ch+'px';
     const c2=cv.getContext('2d'); c2.fillStyle='#fff'; c2.fillRect(0,0,cv.width,cv.height); c2.drawImage(im,0,0,cv.width,cv.height);
   }else{
-    const sc=Math.min(maxW/595,maxH/842)*Z; cw=595*sc; ch=842*sc; dpr=capD(cw,ch);
-    cv.width=cw*dpr; cv.height=ch*dpr; cv.style.width=cw+'px'; cv.style.height=ch+'px';
+    const sc=Math.min(maxW/595,maxH/842)*z; cw=595*sc; ch=842*sc; const r=px(cw,ch);
+    cv.width=cw*r; cv.height=ch*r; cv.style.width=cw+'px'; cv.style.height=ch+'px';
     drawDemo(cv.getContext('2d'),cv.width,cv.height,S.page);
   }
   if(tok!==rtok)return;
-  const p=$('#paper'); p.style.width=cw+'px'; p.style.height=ch+'px';
-  updatePager();
+  const p=$('#paper'); p.style.width=cw+'px'; p.style.height=ch+'px'; p.classList.toggle('zoomed',z>1.001);
+  updatePager(); updateZoomUI();
   // 원본 그림을 따로 보관해 두고, 키 바꾸기 탭이면 코드를 찾아 바꿔 그림
   S.base=document.createElement('canvas'); S.base.width=cv.width; S.base.height=cv.height; S.base.getContext('2d').drawImage(cv,0,0);
   if(S.tab==='key')await keyOverlay(tok); else buildEditLayer();
@@ -1045,66 +1042,44 @@ function updatePager(){
 }
 let rzT; window.addEventListener('resize',()=>{clearTimeout(rzT);rzT=setTimeout(render,150)});
 
-/* ---------- 확대·축소 (1배 = 화면에 맞춤) ---------- */
-S.zoom=1;
-const ZSTEPS=[1,1.25,1.5,2,2.5,3,4], ZMIN=1, ZMAX=4, scr=$('#scroller');
+/* ---------- 확대·축소 (1배 = 화면에 맞춤) ----------
+   사진·PDF: 확대 배율로 다시 그리고 끌어서 이동 / 코드(MusicXML) 악보: 확대하면 쪽을 다시 나눠요(책처럼 보기) */
+const ZMAX=4, ZSTEPS=[1,1.25,1.5,2,2.5,3,4], ZSTEPS_X=[.5,.65,.8,1,1.25,1.5,2,2.5,3,4]; S.zoom=1; let zT;
+const scr=$('#zoomBox'), isXml=()=>!!S.doc&&S.doc.type==='xml', zMin=()=>isXml()?ZSTEPS_X[0]:ZSTEPS[0];
 const zoomEditing=()=>{const c=$('#paper').classList; return c.contains('editmode')||c.contains('memomode')};
-const isXml=()=>!!S.doc&&S.doc.type==='xml', ZSTEPS_X=[.5,.65,.8,1,1.25,1.5,2,2.5,3,4], zMin=()=>isXml()?ZSTEPS_X[0]:ZMIN;
-function zoomUI(){
-  const on=S.zoom>1.001, pan=on&&!isXml(); $('#zoomVal').textContent=Math.round(S.zoom*100)+'%';
-  $('#zoomOut').disabled=S.zoom<=zMin()+.001; $('#zoomIn').disabled=S.zoom>=ZMAX-.001;
-  scr.classList.toggle('zoomed',pan); $('#paper').classList.toggle('zoomed',pan); // 책처럼 보기는 끌어서 이동하지 않고 쪽이 넘어가요
+function updateZoomUI(){const z=S.zoom||1;$('#zFit').textContent=Math.round(z*100)+'%';$('#zOut').disabled=z<=zMin()+0.001;$('#zIn').disabled=z>=ZMAX-0.001}
+function setZoom(nz,cx,cy){
+  if(!S.doc||S.doc.type==='chord')return;
+  nz=Math.max(zMin(),Math.min(ZMAX,Math.round(nz*100)/100)); const oz=S.zoom||1; if(Math.abs(nz-oz)<0.001)return;
+  if(isXml()){S.zoom=nz; updateZoomUI(); clearTimeout(zT); zT=setTimeout(render,140); return} // 확대할수록 한 쪽에 담기는 마디가 줄고 나머지는 다음 쪽으로 넘어가요
+  const box=$('#zoomBox'), p=$('#paper'), cv=$('#cv'), br=box.getBoundingClientRect(), pr=p.getBoundingClientRect();
+  if(cx==null){cx=br.left+br.width/2;cy=br.top+br.height/2}
+  const rx=(cx-pr.left)/pr.width, ry=(cy-pr.top)/pr.height, k=nz/oz, w=pr.width*k, h=pr.height*k;
+  S.zoom=nz; p.style.width=w+'px'; p.style.height=h+'px'; cv.style.width=w+'px'; cv.style.height=h+'px'; // 먼저 늘려 보여주고
+  p.classList.toggle('zoomed',nz>1.001); updateZoomUI();
+  box.scrollLeft=p.offsetLeft+rx*w-(cx-br.left); box.scrollTop=p.offsetTop+ry*h-(cy-br.top); // 손가락·커서가 있던 곳을 그대로 두고
+  clearTimeout(zT); zT=setTimeout(render,140); // 멈추면 그 배율로 선명하게 다시 그려요
 }
-let zT;
-function setZoom(z,cx,cy){ // cx,cy = 확대·축소의 중심(화면 좌표). 없으면 지금 보이는 영역의 가운데
-  z=Math.min(ZMAX,Math.max(zMin(),z)); if(!S.doc||S.doc.type==='chord'||Math.abs(z-S.zoom)<.001)return;
-  if(isXml()){S.zoom=z; zoomUI(); clearTimeout(zT); zT=setTimeout(render,140); return} // 확대할수록 한 쪽에 담기는 마디가 줄고 나머지는 다음 쪽으로 넘어가요
-  const p=$('#paper'), c=$('#cv'), sr=scr.getBoundingClientRect(), pr=p.getBoundingClientRect();
-  if(cx==null){cx=sr.left+sr.width/2;cy=sr.top+sr.height/2}
-  const rx=pr.width?(cx-pr.left)/pr.width:.5, ry=pr.height?(cy-pr.top)/pr.height:.5, k=z/S.zoom, w=pr.width*k, h=pr.height*k;
-  S.zoom=z;
-  p.style.width=c.style.width=w+'px'; p.style.height=c.style.height=h+'px'; // 우선 늘려서 바로 보여주고
-  scr.scrollLeft=rx*w-(cx-sr.left); scr.scrollTop=ry*h-(cy-sr.top); // 가리키는 곳이 그대로 있게
-  zoomUI(); clearTimeout(zT); zT=setTimeout(render,160); // 잠시 뒤 선명하게 다시 그려요
-}
-function zoomBy(dir,cx,cy){
-  const z=S.zoom, st=isXml()?ZSTEPS_X:ZSTEPS; let t=z;
+function zoomBy(dir,cx,cy){ // 단계별 확대·축소 (50%·65%·80%·100%·125%·150%·200%…)
+  const z=S.zoom||1, st=isXml()?ZSTEPS_X:ZSTEPS; let t=z;
   if(dir>0)t=st.find(s=>s>z+.001)||ZMAX; else t=[...st].reverse().find(s=>s<z-.001)||st[0];
   setZoom(t,cx,cy);
 }
-function zoomTop(){scr.scrollTop=0; scr.scrollLeft=Math.max(0,(scr.scrollWidth-scr.clientWidth)/2); F.pos=0; F.target=null} // 다음 장은 위쪽 가운데에서 시작
-$('#zoomIn').onclick=()=>zoomBy(1); $('#zoomOut').onclick=()=>zoomBy(-1); $('#zoomVal').onclick=()=>setZoom(1);
-scr.addEventListener('wheel',e=>{ // Ctrl(또는 ⌘)+휠, 트랙패드 두 손가락 벌리기
-  if(!(e.ctrlKey||e.metaKey))return; e.preventDefault();
-  setZoom(S.zoom*(Math.abs(e.deltaY)>=50?(e.deltaY<0?1.25:.8):Math.exp(-e.deltaY*.02)),e.clientX,e.clientY);
-},{passive:false});
-(()=>{ // 마우스로 끌어서 이동 / 터치로 끌기·두 손가락 확대
-  let drag=null, moved=false, tp=null;
-  scr.addEventListener('pointerdown',e=>{
-    if(e.pointerType!=='mouse'||e.button!==0||S.zoom<=1.001||zoomEditing())return;
-    drag={x:e.clientX,y:e.clientY,l:scr.scrollLeft,t:scr.scrollTop}; moved=false;
-  });
-  window.addEventListener('pointermove',e=>{
-    if(!drag)return; const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
-    if(!moved&&Math.hypot(dx,dy)<4)return; moved=true; scr.classList.add('drag'); scr.scrollLeft=drag.l-dx; scr.scrollTop=drag.t-dy;
-  });
-  const end=()=>{drag=null; scr.classList.remove('drag')};
-  window.addEventListener('pointerup',end); window.addEventListener('pointercancel',end);
-  scr.addEventListener('click',e=>{if(moved){e.stopPropagation();e.preventDefault();moved=false}},true); // 끌고 난 뒤의 클릭은 무시
-  const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
-  const panFrom=t=>({mode:'pan',x:t.clientX,y:t.clientY,l:scr.scrollLeft,t:scr.scrollTop});
-  scr.addEventListener('touchstart',e=>{
-    if(!S.doc||S.doc.type==='chord'){tp=null;return}
-    if(e.touches.length===2)tp={mode:'pinch',d:dist(e.touches),z:S.zoom};
-    else if(e.touches.length===1&&S.zoom>1.001&&!zoomEditing())tp=panFrom(e.touches[0]); else tp=null;
-  },{passive:true});
-  scr.addEventListener('touchmove',e=>{
-    if(!tp)return;
-    if(tp.mode==='pinch'&&e.touches.length===2){e.preventDefault(); const a=e.touches[0],b=e.touches[1]; setZoom(tp.z*dist(e.touches)/tp.d,(a.clientX+b.clientX)/2,(a.clientY+b.clientY)/2)}
-    else if(tp.mode==='pan'&&e.touches.length===1){e.preventDefault(); const t=e.touches[0]; scr.scrollLeft=tp.l-(t.clientX-tp.x); scr.scrollTop=tp.t-(t.clientY-tp.y)}
-  },{passive:false});
-  const tEnd=e=>{tp=(e.touches.length===1&&S.zoom>1.001&&!zoomEditing())?panFrom(e.touches[0]):null};
-  scr.addEventListener('touchend',tEnd); scr.addEventListener('touchcancel',tEnd);
+function zoomTop(){scr.scrollTop=0; scr.scrollLeft=0; F.pos=0; F.target=null} // 다음 장은 위쪽에서 시작
+$('#zIn').onclick=()=>zoomBy(1);
+$('#zOut').onclick=()=>zoomBy(-1);
+$('#zFit').onclick=()=>setZoom(1);
+$('#zoomBox').addEventListener('wheel',e=>{if(!e.ctrlKey&&!e.metaKey)return;e.preventDefault();setZoom((S.zoom||1)*(Math.abs(e.deltaY)>=50?(e.deltaY<0?1.25:.8):Math.exp(-e.deltaY*0.02)),e.clientX,e.clientY)},{passive:false}); // 트랙패드 핀치 = Ctrl+휠
+(()=>{let d0=0,z0=1; const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY), box=$('#zoomBox');
+  box.addEventListener('touchstart',e=>{if(e.touches.length===2){d0=dist(e.touches);z0=S.zoom||1}},{passive:true});
+  box.addEventListener('touchmove',e=>{if(e.touches.length!==2||!d0)return;e.preventDefault();const t=e.touches;setZoom(z0*dist(t)/d0,(t[0].clientX+t[1].clientX)/2,(t[0].clientY+t[1].clientY)/2)},{passive:false});
+  box.addEventListener('touchend',e=>{if(e.touches.length<2)d0=0});
+  // 마우스로 끌어서 이동 (확대한 사진·PDF)
+  let drag=null, moved=false;
+  box.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse'||e.button!==0||(S.zoom||1)<=1.001||isXml()||zoomEditing())return; drag={x:e.clientX,y:e.clientY,l:box.scrollLeft,t:box.scrollTop}; moved=false});
+  window.addEventListener('pointermove',e=>{if(!drag)return; const dx=e.clientX-drag.x, dy=e.clientY-drag.y; if(!moved&&Math.hypot(dx,dy)<4)return; moved=true; box.style.cursor='grabbing'; box.scrollLeft=drag.l-dx; box.scrollTop=drag.t-dy});
+  const end=()=>{drag=null; box.style.cursor=''}; window.addEventListener('pointerup',end); window.addEventListener('pointercancel',end);
+  box.addEventListener('click',e=>{if(moved){e.stopPropagation();e.preventDefault();moved=false}},true); // 끌고 난 뒤의 클릭은 무시
 })();
 
 /* ---------- 따라가기: 악보가 '치는 곳' 줄에 맞춰 흘러가요 ----------
@@ -1857,9 +1832,9 @@ function applyView(){
   $('#landing').style.display=home?'flex':'none'; $('#libBtn').style.display=home?'none':''; document.body.classList.toggle('home',home); $('main').style.display=home?'none':'';
   const isSet=!!S.doc&&S.doc.type==='set'&&!chord&&!rec; $('#setSide').style.display=isSet?'flex':'none'; $('main').classList.toggle('hasSet',isSet); if(isSet)renderSetList();
   if(home&&window.__homeReady)homeShown();
-  if(chord){$('#paper').style.display='none';$('#pager').style.display='none';$('#zoomBar').style.display='none';$('#followBar').style.display='none';fOn(false)}
+  if(chord){$('#paper').style.display='none';$('#zoomBox').style.display='none';$('#pager').style.display='none';$('#followBar').style.display='none';fOn(false)}
   else{
-    $$('.navbtn').forEach(b=>b.style.display=hasDoc?'':'none'); $('#paper').style.display=hasDoc?'block':'none'; $('#pager').style.display=hasDoc?'flex':'none'; $('#zoomBar').style.display=hasDoc?'flex':'none'; $('#followBar').style.display=hasDoc?'flex':'none';
+    $$('.navbtn').forEach(b=>b.style.display=hasDoc?'':'none'); $('#paper').style.display=hasDoc?'block':'none'; $('#zoomBox').style.display=hasDoc?'flex':'none'; $('#pager').style.display=hasDoc?'flex':'none'; $('#followBar').style.display=hasDoc?'flex':'none';
     if(!hasDoc)fOn(false);
   }
   $('main').classList.toggle('recOnly',rec); $('#recLib').style.display=rec?'block':'none'; $('#stage').style.display=rec?'none':'';
