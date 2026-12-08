@@ -71,7 +71,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start
 
 /* stage */
 #stage{
-  position:relative;height:calc(100vh - 150px);min-height:460px;
+  position:relative;height:calc(100vh - 200px);min-height:420px;
   background:var(--panel);border-radius:28px;border:2px solid transparent;
   display:flex;align-items:center;justify-content:center;overflow:hidden;
   transition:box-shadow .08s,border-color .08s;
@@ -101,7 +101,9 @@ main{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start
 .navbtn:hover{background:var(--g1)}
 .navbtn:active{transform:translateY(-50%) scale(.92)}
 #prevBtn{left:14px}#nextBtn{right:14px}
-.pager{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);z-index:5;display:flex;gap:10px;align-items:center;background:#fff;color:var(--ink);border-radius:999px;padding:6px 8px 6px 16px;border:1px solid var(--line2);box-shadow:0 6px 18px rgba(0,0,0,.1)}
+#dock{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:10px 18px;margin-top:12px}
+body.fs #dock{position:fixed;left:0;right:0;bottom:14px;margin:0;z-index:30;pointer-events:none}body.fs #dock>*{pointer-events:auto}
+.pager{position:relative;z-index:5;display:flex;gap:10px;align-items:center;background:#fff;color:var(--ink);border-radius:999px;padding:6px 8px 6px 16px;border:1px solid var(--line2);box-shadow:0 6px 18px rgba(0,0,0,.1)}
 .pager .btn{background:transparent;color:var(--ink);border-color:var(--line2)}
 .pager .btn:hover{background:var(--g1)}
 .pager b{font-weight:700;font-size:15px}
@@ -186,7 +188,7 @@ textarea.note:focus,#pop textarea:focus{outline:2px solid var(--ink);outline-off
 #playSeg button{border:0;background:transparent;border-radius:999px;padding:6px 14px;font:inherit;font-size:13px;font-weight:600;color:var(--soft);cursor:pointer}
 #playSeg button[aria-checked="true"]{background:var(--ink);color:#fff}
 #tools .tl.bandOnly{display:none} body.band #tools .tl.bandOnly{display:flex}
-#kbHint{position:absolute;left:14px;bottom:12px;z-index:5;display:none;gap:6px 12px;flex-wrap:wrap;max-width:calc(50% - 170px);padding:7px 12px;background:rgba(255,255,255,.92);border:1px solid var(--line2);border-radius:14px;font-size:12px;color:var(--soft);box-shadow:0 6px 18px rgba(0,0,0,.08);pointer-events:none}
+#kbHint{display:none;gap:6px 14px;flex-wrap:wrap;font-size:12px;color:var(--soft)}
 #kbHint b{display:inline-block;min-width:20px;padding:1px 6px;margin-right:4px;text-align:center;border:1px solid var(--line2);border-bottom-width:2px;border-radius:6px;background:#fff;color:var(--ink);font:inherit;font-weight:700}
 @media (max-width:900px),(pointer:coarse){#kbHint{display:none!important}}
 #bandHi{position:absolute;z-index:3;display:none;pointer-events:none;background:rgba(229,50,45,.13);border-bottom:3px solid var(--red);border-radius:4px;transition:left .12s,top .12s,width .12s,height .12s}
@@ -669,7 +671,6 @@ input.rentitle{font:inherit;font-family:var(--disp);font-size:inherit;border:0;b
 
       <div id="playSeg" role="radiogroup" aria-label="연습 방식"><button type="button" role="radio" data-play="solo" aria-checked="true">독학</button><button type="button" role="radio" data-play="band" aria-checked="false">합주</button></div>
       <div id="bandCount" aria-hidden="true"></div>
-      <div id="kbHint" aria-label="단축키 안내"></div>
       <div id="zoomBox"><div id="paper">
         <canvas id="cv"></canvas>
         <div id="bandHi"></div><div id="bandLayer" title="이 마디부터 반주"></div>
@@ -679,6 +680,9 @@ input.rentitle{font:inherit;font-family:var(--disp);font-size:inherit;border:0;b
 
       <button class="navbtn" id="prevBtn" title="이전 (←)">‹</button>
       <button class="navbtn" id="nextBtn" title="다음 (→)">›</button>
+    </div>
+    <div id="dock">
+      <div id="kbHint" aria-label="단축키 안내"></div>
       <div class="pager" id="pager" style="display:none">
         <button class="btn sm" id="firstBtn">처음</button>
         <span><b id="pgNow">1</b> / <span id="pgAll">1</span></span><span class="tag" id="pgPart" style="display:none"></span>
