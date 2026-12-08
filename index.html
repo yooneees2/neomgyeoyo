@@ -181,6 +181,18 @@ textarea.note:focus,#pop textarea:focus{outline:2px solid var(--ink);outline-off
 .mbox h2{font-size:28px;font-weight:400;letter-spacing:-0.02em;margin-top:10px}
 .choices{display:grid;gap:10px;margin:18px 0 6px}
 .choice{background:#fff;border:1px solid var(--line2);border-radius:16px;padding:14px 16px;text-align:left}
+/* 독학 · 합주 모드 */
+#playSeg{position:absolute;top:12px;left:14px;z-index:6;display:none;background:#fff;border:1px solid var(--line2);border-radius:999px;padding:3px;box-shadow:0 6px 18px rgba(0,0,0,.08)}
+#playSeg button{border:0;background:transparent;border-radius:999px;padding:6px 14px;font:inherit;font-size:13px;font-weight:600;color:var(--soft);cursor:pointer}
+#playSeg button[aria-checked="true"]{background:var(--ink);color:#fff}
+#tools .tl.bandOnly{display:none} body.band #tools .tl.bandOnly{display:flex}
+#bandHi{position:absolute;z-index:3;display:none;pointer-events:none;background:rgba(229,50,45,.13);border-bottom:3px solid var(--red);border-radius:4px;transition:left .12s,top .12s,width .12s,height .12s}
+#bandLayer{position:absolute;inset:0;z-index:4;display:none;cursor:pointer}
+body.band.bandReady #bandLayer{display:block}
+.bandBig{display:flex;gap:8px;margin:4px 0 10px}.bandBig .btn{flex:1;font-size:15px;padding:12px}
+.bandNow{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;font-size:13px;color:var(--soft)}.bandNow b{color:var(--ink);font-size:20px;font-variant-numeric:tabular-nums}
+.bandBar{height:4px;background:var(--line);border-radius:999px;overflow:hidden;margin-bottom:10px}.bandBar i{display:block;height:100%;width:0;background:var(--red)}
+#bandCount{position:absolute;inset:0;z-index:7;display:none;align-items:center;justify-content:center;pointer-events:none;font-size:120px;font-weight:800;color:var(--red);text-shadow:0 6px 30px rgba(255,255,255,.9)}
 .choice:hover{border-color:var(--ink);background:var(--g1)}
 .choice b{font-size:16px;display:block;font-weight:700}
 .choice small{color:var(--soft)}
@@ -581,6 +593,7 @@ input.rentitle{font:inherit;font-family:var(--disp);font-size:inherit;border:0;b
   </nav>
   <div class="spacer"></div>
   <nav id="tools" aria-label="도구" style="display:none">
+    <button type="button" class="tl bandOnly" id="toolBand" data-tool="band" aria-label="반주"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><span>반주</span></button>
     <button type="button" class="tl" id="toolKey" data-tool="key" aria-label="키 바꾸기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4"/></svg><span>키</span></button>
     <button type="button" class="tl" id="toolMet" data-tool="met" aria-label="메트로놈"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l4 18H5L9 3z"/><path d="M12 17l4-9"/></svg><span>메트로놈</span></button>
     <button type="button" class="tl" id="toolRec" data-tool="rec" aria-label="녹음"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>녹음</span></button>
@@ -651,8 +664,11 @@ input.rentitle{font:inherit;font-family:var(--disp);font-size:inherit;border:0;b
         </div>
       </div>
 
+      <div id="playSeg" role="radiogroup" aria-label="연습 방식"><button type="button" role="radio" data-play="solo" aria-checked="true">독학</button><button type="button" role="radio" data-play="band" aria-checked="false">합주</button></div>
+      <div id="bandCount" aria-hidden="true"></div>
       <div id="zoomBox"><div id="paper">
         <canvas id="cv"></canvas>
+        <div id="bandHi"></div><div id="bandLayer" title="이 마디부터 반주"></div>
         <div id="tapL" title="이전 페이지"></div>
         <div id="tapR" title="다음 페이지"></div>
       </div></div>
@@ -706,6 +722,29 @@ input.rentitle{font:inherit;font-family:var(--disp);font-size:inherit;border:0;b
       <div class="keys" style="margin-top:6px;text-align:center">키를 바꾼 뒤 눌러요. PDF 파일로 받거나 내 악보함에 담을 수 있어요</div>
     </div>
 
+    <!-- 반주 (합주모드) -->
+    <div class="card" data-tool="band" id="bandCard">
+      <h3>반주에 맞춰 치기</h3>
+      <div id="bandOn" style="display:none">
+        <div class="bandNow"><span><b id="bandMeas">1</b> / <span id="bandAll">1</span> 마디</span><span id="bandTime">0:00</span></div>
+        <div class="bandBar"><i id="bandProg"></i></div>
+        <div class="bandBig"><button class="btn pink" id="bandPlay" type="button">▶ 반주 시작</button><button class="btn" id="bandRestart" type="button" aria-label="처음부터">처음부터</button></div>
+        <div class="keys" style="margin-bottom:6px">악보에서 마디를 누르면 그 마디부터 시작해요</div>
+        <div class="opt"><div>빠르기<small>처음엔 느리게 연습해 보세요</small></div></div>
+        <div class="chips" id="bandSpeed" role="radiogroup" aria-label="반주 빠르기"></div>
+        <div class="opt"><div>멜로디는 내가 칠게요<small>노래방 MR처럼 맨 윗줄(노래·오른손)을 빼고 반주만 나와요</small></div>
+          <label class="sw"><input type="checkbox" id="bandMr" aria-label="멜로디 빼고 반주만"><span></span></label></div>
+        <div class="opt"><div>시작 전 한 마디 세기<small>딱·딱·딱·딱 박자를 듣고 들어가요</small></div>
+          <label class="sw"><input type="checkbox" id="bandCountIn" checked aria-label="시작 전 한 마디 세기"><span></span></label></div>
+        <div class="keys" id="bandKeyTip" style="margin-top:6px">키를 바꾸면 반주도 그 키로 나와요</div>
+      </div>
+      <div id="bandOff">
+        <div class="keys" id="bandMsg">반주를 준비하고 있어요…</div>
+        <button class="btn" id="bandFind" type="button" style="width:100%;margin-top:10px;display:none">반주 되는 악보 찾기</button>
+        <button class="btn" id="bandMet" type="button" style="width:100%;margin-top:8px;display:none">대신 메트로놈에 맞춰 치기</button>
+      </div>
+    </div>
+
     <!-- 메트로놈 -->
     <div class="card" data-tool="met">
       <h3>메트로놈</h3>
@@ -755,12 +794,22 @@ input.rentitle{font:inherit;font-family:var(--disp);font-size:inherit;border:0;b
 <div id="modal">
   <div class="mbox">
     <div class="mascot" id="mascotModal" style="width:90px;height:90px;margin:0 auto"></div>
-    <h2>어떻게 연주하세요?</h2>
+    <div id="mStep1">
+    <h2>오늘은 어떻게 연습할까요?</h2>
+    <div style="color:var(--soft)">악보 왼쪽 위에서 언제든 바꿀 수 있어요</div>
+    <div class="choices">
+      <button class="choice" data-play="solo"><b>혼자 연습 · 독학모드</b><small>반주 없이 내 속도로 · 음성 "넘겨!", 메트로놈, 녹음</small></button>
+      <button class="choice" data-play="band"><b>반주에 맞춰 · 합주모드</b><small>노래방처럼 반주가 나오고, 지금 칠 마디에 불이 들어오며 악보가 알아서 넘어가요</small></button>
+    </div>
+    </div>
+    <div id="mStep2" style="display:none">
+    <h2>무엇을 연주하세요?</h2>
     <div style="color:var(--soft)">연주 방식에 맞는 넘기기 방법을 추천해 드려요</div>
     <div class="choices">
       <button class="choice" data-mode="free"><b>입은 자유로워요</b><small>기타 · 피아노 · 현악기 → 음성으로 "넘겨!"를 추천해요</small></button>
       <button class="choice" data-mode="mouth"><b>입을 써요</b><small>관악기 · 보컬 → 윙크·시선(준비 중)과 탭·키보드를 추천해요</small></button>
       <button class="choice" data-mode="later"><b>나중에 고를래요</b><small>지금은 키보드와 탭으로 쓸게요</small></button>
+    </div>
     </div>
   </div>
 </div>
@@ -818,7 +867,7 @@ const store={
 };
 if(window.pdfjsLib){pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';}
 
-const S={doc:null,page:1,docId:'',voice:false,mode:store.get('nm-mode',null),
+const S={doc:null,page:1,docId:'',voice:false,mode:store.get('nm-mode',null),play:store.get('nm-play',null),
   bpm:80,beats:4,metOn:false,sound:true};
 
 /* ---------- 마스코트 ---------- */
@@ -911,7 +960,7 @@ function afterOpen(){
   S.lastPart=null; const fk=S.fileKey[keyId()]; S.kIdx=fk?fk.idx:0; S.kMinor=fk?fk.minor:false;
   if(S.tab==='key'&&S.tool!=='key')S.tab='turn';
   applyView(); render(); updateKeyUI(); mascot('turn'); keyHint();
-  if(!S.mode) setTimeout(openModal,300);
+  if(!S.mode||!S.play) setTimeout(openModal,300); BAND.prepare();
 }
 function keyHint(){ // 처음 악보를 열면 키 아이콘 옆에 한 번만 알려줘요
   try{if(store.get('nm-keyhint','')||S.tab==='home')return}catch(e){return}
@@ -1001,7 +1050,7 @@ async function render(){
   }
   if(tok!==rtok)return;
   const p=$('#paper'); p.style.width=cw+'px'; p.style.height=ch+'px'; p.classList.toggle('zoomed',z>1.001);
-  updatePager(); updateZoomUI();
+  updatePager(); updateZoomUI(); BAND.paint();
   // 원본 그림을 따로 보관해 두고, 키 바꾸기 탭이면 코드를 찾아 바꿔 그림
   S.base=document.createElement('canvas'); S.base.width=cv.width; S.base.height=cv.height; S.base.getContext('2d').drawImage(cv,0,0);
   if(S.tab==='key')await keyOverlay(tok); else buildEditLayer();
@@ -1254,8 +1303,12 @@ $('#tgVoice').onchange=e=>{
 
 /* ---------- 연주 유형 선택 ---------- */
 function applyMode(){}
-function openModal(){$('#modal').style.display='flex'}
-$$('.choice').forEach(b=>b.onclick=()=>{
+function openModal(){const one=!S.play; $('#mStep1').style.display=one?'':'none'; $('#mStep2').style.display=one?'none':''; $('#modal').style.display='flex'}
+$$('.choice[data-play]').forEach(b=>b.onclick=()=>{
+  setPlay(b.dataset.play);
+  if(S.mode){$('#modal').style.display='none'} else {$('#mStep1').style.display='none'; $('#mStep2').style.display=''}
+});
+$$('.choice[data-mode]').forEach(b=>b.onclick=()=>{
   S.mode=b.dataset.mode; store.set('nm-mode',S.mode); $('#modal').style.display='none'; applyMode();
   if(S.mode==='free')toast('음성 스위치를 켜 보세요! "넘겨!" 하면 넘어가요 ');
   if(S.mode==='mouth'){if(S.voice){stopVoice();syncVoice()}toast('화면 탭이나 키보드로 넘겨요. 윙크 넘기기는 곧 만나요 ',3800)}
@@ -1737,9 +1790,9 @@ function applyView(){
   $('#landing').style.display=home?'flex':'none'; $('#libBtn').style.display=home?'none':''; document.body.classList.toggle('home',home); $('main').style.display=home?'none':'';
   const isSet=!!S.doc&&S.doc.type==='set'&&!chord&&!rec; $('#setSide').style.display=isSet?'flex':'none'; $('main').classList.toggle('hasSet',isSet); if(isSet)renderSetList();
   if(home&&window.__homeReady)homeShown();
-  if(chord){$('#paper').style.display='none';$('#zoomBox').style.display='none';$('#pager').style.display='none'}
+  if(chord){$('#paper').style.display='none';$('#playSeg').style.display='none';$('#zoomBox').style.display='none';$('#pager').style.display='none'}
   else{
-    $$('.navbtn').forEach(b=>b.style.display=hasDoc?'':'none'); $('#paper').style.display=hasDoc?'block':'none'; $('#zoomBox').style.display=hasDoc?'flex':'none'; $('#pager').style.display=hasDoc?'flex':'none';
+    $$('.navbtn').forEach(b=>b.style.display=hasDoc?'':'none'); $('#playSeg').style.display=hasDoc?'flex':'none'; $('#paper').style.display=hasDoc?'block':'none'; $('#zoomBox').style.display=hasDoc?'flex':'none'; $('#pager').style.display=hasDoc?'flex':'none';
   }
   $('main').classList.toggle('recOnly',rec); $('#recLib').style.display=rec?'block':'none'; $('#stage').style.display=rec?'none':'';
 }
@@ -2680,6 +2733,121 @@ async function osVecPdf(svgs,J){ // Verovio가 그린 SVG를 픽셀로 굳히지
   }
   return pdf.output('blob');
 }
+/* ---------- 합주모드: 노래방처럼 반주 + 지금 마디 표시 + 자동 넘김 ----------
+   공개 악보(MusicXML)는 Verovio가 음마다 시간·높이를 알려줘요 → 그걸로 반주를 직접 연주하고,
+   같은 배치로 그린 SVG에서 마디 위치를 재서 PDF 위에 표시해요 */
+const osName=x=>(x.title+(x.comp?' ('+(x.ko||x.comp)+')':'')).replace(/[\\/:*?"<>|]/g,' ').slice(0,80);
+const BAND={data:null,key:'',busy:null,on:false,ac:null,t0:0,a0:0,ni:0,timer:0,raf:0,mi:-1,speed:store.get('nm-band-speed',1),
+  async find(){ // 지금 연 악보가 공개 악보면 그 곡을 찾아요 (악보함에서 다시 열어도 이름으로 찾아요)
+    if(!S.doc||S.doc.type!=='pdf')return null; if(S.doc.os)return S.doc.os;
+    try{await osLoad()}catch(e){return null} const n=(S.docName||'').trim(); return OS.items.find(x=>osName(x)===n)||null;
+  },
+  async build(x){
+    if(OS.band&&OS.band[x.path])return OS.band[x.path]; OS.band=OS.band||{};
+    const [buf,tk]=await Promise.all([fetch(x.url).then(r=>{if(!r.ok)throw new Error('http '+r.status);return r.arrayBuffer()}),osVrv()]);
+    if(!tk.loadZipDataBuffer(buf))throw new Error('load'); const n=tk.getPageCount();
+    const tm=tk.renderToTimemap({includeMeasures:true});
+    // 같은 설정으로 그린 SVG를 화면 밖에 잠깐 놓고 마디 위치·줄(파트)을 재요
+    const box=document.createElement('div'); box.style.cssText='position:fixed;left:-20000px;top:0;visibility:hidden;pointer-events:none'; document.body.appendChild(box);
+    const pages=[]; for(let i=1;i<=n;i++){const d=document.createElement('div'); d.innerHTML=tk.renderToSVG(i); box.appendChild(d); pages.push(d.querySelector('svg'))}
+    const where={}, meas=[], notes=[];
+    try{
+      pages.forEach((sv,pi)=>{const R=sv.getBoundingClientRect(); sv.querySelectorAll('g.measure').forEach(g=>{const r=g.getBoundingClientRect(); where[g.id]={p:pi+1,x:(r.left-R.left)/R.width,y:(r.top-R.top)/R.height,w:r.width/R.width,h:r.height/R.height}})});
+      const staffOf=id=>{const e=box.querySelector('[id="'+id+'"]'), st=e&&e.closest('g.staff'); if(!st)return 1; return [...st.parentNode.children].filter(c=>c.classList&&c.classList.contains('staff')).indexOf(st)+1};
+      tm.forEach(ev=>{
+        if(ev.measureOn&&where[ev.measureOn])meas.push({t:ev.tstamp,...where[ev.measureOn]});
+        (ev.on||[]).forEach(id=>{const m=tk.getMIDIValuesForElement(id); if(m&&m.pitch>0)notes.push({t:m.time,d:Math.max(60,m.duration),p:m.pitch,s:staffOf(id)})});
+      });
+    }finally{box.remove()}
+    if(!meas.length||!notes.length)throw new Error('empty');
+    notes.sort((a,b)=>a.t-b.t); const end=Math.max(...notes.map(o=>o.t+o.d));
+    const tempo=(tm.find(e=>e.tempo)||{}).tempo||90, md=meas.length>1?meas[1].t-meas[0].t:4*60000/tempo, beats=Math.max(2,Math.min(6,Math.round(md/(60000/tempo))||4));
+    return OS.band[x.path]={meas,notes,end,tempo,beats,beatMs:md/beats,pages:n};
+  },
+  async prepare(){ // 악보를 열 때마다: 합주모드면 반주를 미리 준비
+    this.stop(true); this.data=null; this.at=0; this.mi=-1; this.key=S.docId; document.body.classList.remove('bandReady'); this.paint();
+    $('#bandMeas').textContent='1'; $('#bandTime').textContent='0:00'; $('#bandProg').style.width='0'; this.ui();
+    if(S.play!=='band')return; const key=S.docId, x=await this.find(); if(key!==S.docId)return;
+    if(!x){this.ui();return}
+    this.busy=key; this.ui();
+    try{const d=await this.build(x); if(key!==S.docId)return; if(d.pages!==S.doc.n)throw new Error('pages'); this.data=d}
+    catch(e){console.warn('반주 준비 실패',e); this.err=true}
+    finally{if(this.busy===key)this.busy=null}
+    if(key!==S.docId)return; document.body.classList.toggle('bandReady',!!this.data); this.ui(); this.paint();
+  },
+  ui(){
+    const d=this.data, ok=!!d; $('#bandOn').style.display=ok?'':'none'; $('#bandOff').style.display=ok?'none':'';
+    const set=S.doc&&S.doc.type==='set', noDoc=!S.doc||S.doc.type==='chord';
+    $('#bandMsg').textContent=this.busy?'반주를 준비하고 있어요… 처음 한 번은 10초쯤 걸려요':noDoc?'악보를 열면 반주가 나와요':set?'여러 곡 이어보기에선 반주가 안 나와요. 곡을 하나만 열어 주세요':this.err?'반주를 만들지 못했어요. 인터넷 연결을 확인해 주세요':'이 악보는 PDF·사진이라 음 정보가 없어서 반주를 만들 수 없어요. 홈에서 공개 악보(피아노·가곡)를 찾으면 반주가 나와요';
+    $('#bandFind').style.display=(!ok&&!this.busy&&!noDoc&&!set)?'':'none'; $('#bandMet').style.display=(!ok&&!this.busy&&!noDoc)?'':'none';
+    this.err=false;
+    if(ok){$('#bandAll').textContent=d.meas.length; $('#bandPlay').textContent=this.on?'❚❚ 멈춤':'▶ 반주 시작'; $('#bandPlay').setAttribute('aria-pressed',this.on)}
+    $('#bandSpeed').innerHTML=[0.5,0.75,0.9,1].map(v=>`<button type="button" role="radio" class="chip ${v===this.speed?'on':''}" aria-checked="${v===this.speed}" data-v="${v}">${Math.round(v*100)}%</button>`).join('');
+    $$('#bandSpeed .chip').forEach(c=>c.onclick=()=>{const was=this.on, at=this.pos(); this.speed=+c.dataset.v; store.set('nm-band-speed',this.speed); if(was){this.stop();this.start(at,false)} this.ui()});
+    $d('#toolBand').classList.toggle('live',this.on);
+  },
+  pos(){return this.on?this.a0+(this.ac.currentTime-this.t0)*1000*this.speed:(this.at||0)},
+  note(n,when){ // 피아노 비슷한 소리: 삼각파 + 한 옥타브 위 사인파, 짧게 사라져요
+    const ac=this.ac, f=440*Math.pow(2,(n.p+(S.kOff||0)-69)/12), dur=Math.min(2.5,n.d/1000/this.speed), g=ac.createGain(), v=n.s===1?0.16:0.11;
+    g.gain.setValueAtTime(0.0001,when); g.gain.exponentialRampToValueAtTime(v,when+0.012); g.gain.exponentialRampToValueAtTime(v*0.45,when+0.25); g.gain.exponentialRampToValueAtTime(0.0001,when+dur+0.25);
+    const o1=ac.createOscillator(), o2=ac.createOscillator(), g2=ac.createGain(); o1.type='triangle'; o1.frequency.value=f; o2.type='sine'; o2.frequency.value=f*2; g2.gain.value=0.25;
+    o1.connect(g); o2.connect(g2).connect(g); g.connect(this.out); o1.start(when); o2.start(when); o1.stop(when+dur+0.3); o2.stop(when+dur+0.3);
+  },
+  click(when,acc){const ac=this.ac,o=ac.createOscillator(),g=ac.createGain(); o.frequency.value=acc?1500:1000; o.type='triangle'; g.gain.setValueAtTime(0.0001,when); g.gain.exponentialRampToValueAtTime(acc?0.5:0.3,when+0.002); g.gain.exponentialRampToValueAtTime(0.0001,when+0.06); o.connect(g).connect(this.out); o.start(when); o.stop(when+0.08)},
+  start(at=0,countIn=$('#bandCountIn').checked){
+    const d=this.data; if(!d)return;
+    try{this.ac=this.ac||new (window.AudioContext||window.webkitAudioContext)(); this.ac.resume()}catch(e){toast('소리를 낼 수 없어요');return}
+    if(S.metOn)metStop(); if(!this.out){this.out=this.ac.createGain(); this.out.gain.value=0.9; this.out.connect(this.ac.destination)}
+    const lead=countIn?d.beats*d.beatMs/1000/this.speed:0, now=this.ac.currentTime+0.08;
+    if(countIn){for(let b=0;b<d.beats;b++){const w=now+b*d.beatMs/1000/this.speed; this.click(w,b===0); setTimeout(()=>{if(this.on&&this.counting){const c=$('#bandCount'); c.textContent=d.beats-b; c.style.display='flex'}},(w-this.ac.currentTime)*1000)}}
+    this.counting=countIn; setTimeout(()=>{this.counting=false; $('#bandCount').style.display='none'},lead*1000+80);
+    this.on=true; this.a0=at; this.t0=now+lead; this.ni=d.notes.findIndex(n=>n.t>=at); if(this.ni<0)this.ni=d.notes.length;
+    this.timer=setInterval(()=>this.sched(),25); this.sched(); cancelAnimationFrame(this.raf); this.mi=-1; this.tick(); this.ui();
+  },
+  sched(){
+    const d=this.data, ahead=this.ac.currentTime+0.15, mr=$('#bandMr').checked;
+    while(this.ni<d.notes.length){const n=d.notes[this.ni], w=this.t0+(n.t-this.a0)/1000/this.speed; if(w>ahead)break; if(!(mr&&n.s===1))this.note(n,Math.max(w,this.ac.currentTime)); this.ni++}
+  },
+  tick(){
+    if(!this.on)return; const d=this.data, t=this.pos();
+    if(t>=d.end+300){this.stop(); this.at=0; toast('끝까지 쳤어요! 처음부터 다시 하려면 ▶를 눌러요',3000); return}
+    let i=this.mi<0?0:this.mi; if(d.meas[i]&&d.meas[i].t>t)i=0; while(i+1<d.meas.length&&d.meas[i+1].t<=t)i++;
+    if(i!==this.mi&&t>=d.meas[0].t-1){this.mi=i; const m=d.meas[i]; if(m.p!==S.page){S.page=m.p; render()} this.paint(true)}
+    $('#bandMeas').textContent=Math.max(1,this.mi+1); $('#bandTime').textContent=fmtT(Math.max(0,t)/1000/this.speed); $('#bandProg').style.width=Math.min(100,t/d.end*100)+'%';
+    this.raf=requestAnimationFrame(()=>this.tick());
+  },
+  paint(scroll){ // 지금 마디에 불 켜기 (확대해 있으면 그 마디가 보이게 따라가요)
+    const hi=$('#bandHi'), d=this.data, m=d&&this.mi>=0?d.meas[this.mi]:null;
+    if(!m||m.p!==S.page||S.play!=='band'){hi.style.display='none';return}
+    Object.assign(hi.style,{display:'block',left:m.x*100+'%',top:m.y*100+'%',width:m.w*100+'%',height:m.h*100+'%'});
+    if(scroll&&(S.zoom||1)>1.001)hi.scrollIntoView({block:'nearest',inline:'nearest',behavior:'smooth'});
+  },
+  stop(quiet){
+    if(this.on)this.at=this.pos(); this.on=false; this.counting=false; clearInterval(this.timer); cancelAnimationFrame(this.raf); $('#bandCount').style.display='none';
+    if(this.out&&this.ac){try{this.out.disconnect()}catch(e){} this.out=null} // 예약해 둔 소리까지 바로 끊어요
+    if(!quiet)this.ui();
+  },
+  seekAt(fx,fy){ // 누른 자리의 마디부터
+    const d=this.data; if(!d)return; const L=d.meas.map((m,i)=>({m,i})).filter(o=>o.m.p===S.page); if(!L.length)return;
+    const inBox=L.find(o=>fx>=o.m.x&&fx<=o.m.x+o.m.w&&fy>=o.m.y&&fy<=o.m.y+o.m.h);
+    const o=inBox||L.reduce((b,c)=>{const dc=Math.hypot(fx-(c.m.x+c.m.w/2),fy-(c.m.y+c.m.h/2)), db=Math.hypot(fx-(b.m.x+b.m.w/2),fy-(b.m.y+b.m.h/2)); return dc<db?c:b});
+    this.stop(true); this.mi=o.i; this.at=o.m.t; this.paint(); this.start(o.m.t);
+  }
+};
+function setPlay(v){
+  S.play=v; store.set('nm-play',v); document.body.classList.toggle('band',v==='band');
+  $$('#playSeg button').forEach(b=>b.setAttribute('aria-checked',b.dataset.play===v));
+  if(v==='band'){if(S.voice){stopVoice();syncVoice();toast('합주모드에선 반주가 악보를 넘겨 줘요. 음성 넘기기는 껐어요',3200)} if(S.doc&&S.doc.type!=='chord'){if(S.tool!=='band')setTool('band'); BAND.prepare()}}
+  else{BAND.stop(); BAND.paint(); if(S.tool==='band')closeTool()}
+}
+$$('#playSeg button').forEach(b=>b.onclick=()=>setPlay(b.dataset.play));
+document.body.classList.toggle('band',S.play==='band'); $$('#playSeg button').forEach(b=>b.setAttribute('aria-checked',b.dataset.play===(S.play||'solo')));
+$('#bandPlay').onclick=()=>BAND.on?BAND.stop():BAND.start(BAND.at||0);
+$('#bandRestart').onclick=()=>{BAND.stop(true); BAND.at=0; BAND.start(0)};
+$('#bandFind').onclick=()=>{closeTool(); $('#tabHome').click(); setTimeout(()=>{const i=$('#hqIn'); if(i){i.focus(); toast('곡 이름을 검색하면 "피아노 연주 악보·가곡" 목록이 반주 되는 악보예요',3800)}},200)};
+$('#bandMet').onclick=()=>setTool('met');
+$('#bandLayer').onclick=ev=>{const r=ev.currentTarget.getBoundingClientRect(); BAND.seekAt((ev.clientX-r.left)/r.width,(ev.clientY-r.top)/r.height)};
+
 async function osMake(x){
   if(OS.files[x.path])return OS.files[x.path];
   const url=x.url;
@@ -2687,7 +2855,7 @@ async function osMake(x){
   if(!tk.loadZipDataBuffer(buf))throw new Error('load'); const n=tk.getPageCount(); if(!n)throw new Error('pages');
   const svgs=[]; for(let i=1;i<=n;i++)svgs.push(tk.renderToSVG(i));
   const J=window.jspdf&&window.jspdf.jsPDF; let file;
-  const nm=(x.title+(x.comp?' ('+(x.ko||x.comp)+')':'')).replace(/[\\/:*?"<>|]/g,' ').slice(0,80);
+  const nm=osName(x);
   if(J){try{const bl=await osVecPdf(svgs,J); const prev=await osSvgToCanvas(svgs[0],1000);
     return OS.files[x.path]={file:new File([bl],nm+'.pdf',{type:'application/pdf',lastModified:1}),preview:prev.toDataURL('image/jpeg',.9),pages:n}}
     catch(e){console.warn('벡터 PDF 실패 → 이미지로 만들어요',e)}}
@@ -2728,7 +2896,7 @@ async function pdDo(mode){
   if(pdBusy||!pdCur)return; pdBusy=true; $('#pdSave').disabled=$('#pdOpen').disabled=true; $('#pdErr').textContent=''; toast('악보를 내려받는 중…',8000);
   try{
     const f=pdCur.os?(await osMake(pdCur.os)).file:await pdFile(pdCur); pdBusy=false; $('#pdDlg').style.display='none'; $('#pdImg').removeAttribute('src');
-    if(mode==='open'){toast('악보를 열었어요',1800); await openFiles([f])} else {await libAddFiles([f],''); H.searching=true; hRender()}
+    if(mode==='open'){toast('악보를 열었어요',1800); const os=pdCur&&pdCur.os; await openFiles([f]); if(os&&S.doc&&S.doc.type==='pdf'&&!S.doc.os){S.doc.os=os; BAND.prepare()}} else {await libAddFiles([f],''); H.searching=true; hRender()}
   }catch(e){console.warn(e); pdBusy=false; $('#pdSave').disabled=$('#pdOpen').disabled=false; $('#pdErr').textContent='악보를 내려받지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요'; toast('내려받지 못했어요',2200)}
 }
 $('#pdOpen').onclick=()=>pdDo('open'); $('#pdSave').onclick=()=>pdDo('save'); $('#pdClose').onclick=pdClose;
