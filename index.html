@@ -101,6 +101,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start
 .navbtn:hover{background:var(--g1)}
 .navbtn:active{transform:translateY(-50%) scale(.92)}
 #prevBtn{left:14px}#nextBtn{right:14px}
+.libdone{color:#1f8a4c;font-weight:700}
 #dock{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:10px 18px;margin-top:12px}
 body.fs #dock{position:fixed;left:0;right:0;bottom:14px;margin:0;z-index:30;pointer-events:none}body.fs #dock>*{pointer-events:auto}
 .pager{position:relative;z-index:5;display:flex;gap:10px;align-items:center;background:#fff;color:var(--ink);border-radius:999px;padding:6px 8px 6px 16px;border:1px solid var(--line2);box-shadow:0 6px 18px rgba(0,0,0,.1)}
@@ -2140,7 +2141,7 @@ async function renderLib(){
     const th=el('span','thumb'), ico=el('span','ico'); ico.appendChild(th);
     const img=document.createElement('img'); img.alt=''; img.draggable=false;
     if(it.thumb){img.src=it.thumb;th.appendChild(img)}else{th.textContent=(it.kind==='pdf'||(files[0]&&/pdf/i.test(files[0].type)))?'PDF':'IMG';if(ok&&files.length)lazy.push({it,files,th,img})}
-    t.append(ico,el('b',null,nm),el('small',null,ok?it.pages+'쪽'+(it.lastPage>1?' · '+it.lastPage+'쪽까지':''):'이전 버전 저장분'));
+    t.append(ico,el('b',null,nm),el('small',it.pages>1&&it.lastPage>=it.pages?'libdone':null,ok?it.pages+'쪽'+(it.pages>1&&it.lastPage>=it.pages?' · ✓ 다 봤어요':it.lastPage>1?' · '+it.lastPage+'쪽까지 봤어요':''):'이전 버전 저장분'));
     t.setAttribute('aria-label','악보 '+nm+(ok?', '+it.pages+'쪽':''));
     const openIt=()=>{if(!files.length){toast('이 악보는 파일이 남아 있지 않아 열 수 없어요');return}$('#libModal').style.display='none';openFiles(files)};
     if(S.libSelMode){
