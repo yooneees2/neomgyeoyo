@@ -168,7 +168,7 @@ input[type=range]{width:100%;accent-color:var(--ink);margin:10px 0}
 .chip{background:var(--g1);border:1px solid var(--line);border-radius:999px;padding:4px 13px}
 .chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 .mrow{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;align-items:center}
-.metGuide{background:#fef5f4;border:1px solid #f7c7c4;border-radius:14px;padding:10px 12px;margin-bottom:12px;font-size:13px;line-height:1.55;color:#4a2624}
+.metGuide{background:#fef5f4;border:1px solid #f7c7c4;border-radius:14px;padding:10px 12px;margin-bottom:12px;font-size:13px;line-height:1.55;color:#4a2624;word-break:keep-all}
 .metGuide>b{display:block;color:var(--red);margin-bottom:2px}
 .metGuide .mrow{justify-content:flex-end;margin-top:8px}
 .metSaved{font-size:12px;color:var(--soft);text-align:center;margin-top:8px;min-height:1.2em}
@@ -1396,8 +1396,85 @@ function metShowHint(){ // 악보 첫 실행 시 메트로놈 아이콘 아래�
   },900);
 }
 $('#metHint').onclick=()=>{$('#metHint').classList.remove('show');setTool('met')};
-function metOnOpen(){ // 악보를 열 때 저장된 박자·BPM을 불러오고, 처음 여는 악보면 초기설정을 유도해요
+function metParseTimeText(txt,items){ // 악보 텍스트·좌표에서 박자(2/4, 3/4, 4/4, 6/8)와 빠르기(BPM·템포어) 추출
+  let beats=0, sig='', bpm=0;
+  const norm=(txt||'').replace(/[\u2044\u2215]/g,'/');
+  const fm=norm.match(/\b(2|3|4|6)\s*\/\s*(2|4|8)\b/);
+  if(fm){beats=+fm[1]; sig=fm[1]+'/'+fm[2]}
+  if(!beats){
+    const km=norm.match(/(2|3|4|6)\s*박자?/);
+    if(km){beats=+km[1]; sig=km[1]+'박'}
+  }
+  if(!beats&&items&&items.length){
+    const tops=items.filter(t=>/^[2346]$/.test(t.s)&&t.x<0.55&&t.y<0.65);
+    const bots=items.filter(t=>/^[248]$/.test(t.s)&&t.x<0.55&&t.y<0.7);
+    for(const a of tops){
+      const b=bots.find(u=>u!==a&&Math.abs(u.x-a.x)<0.04&&u.y>a.y&&u.y-a.y<0.09);
+      if(b){beats=+a.s; sig=a.s+'/'+b.s; break}
+    }
+  }
+  const bm=norm.match(/(?:bpm|tempo|[♩𝅘𝅥])\s*[=:·]?\s*(\d{2,3})|\b(\d{2,3})\s*bpm\b/i);
+  if(bm){const v=+(bm[1]||bm[2]); if(v>=30&&v<=240)bpm=v}
+  if(!bpm){
+    const tm=[[/largo|grave/i,50],[/adagio|lento/i,66],[/andante/i,84],[/moderato/i,108],[/allegretto/i,116],[/allegro/i,132],[/vivace/i,152],[/presto/i,176]];
+    for(const [re,v] of tm){if(re.test(norm)){bpm=v;break}}
+  }
+  return (beats||bpm)?{beats,sig,bpm}:null;
+}
+function metApplySuggest(info,src){
+  if(!info||(!info.beats&&!info.bpm))return;
+  if(info.bpm)setBpm(info.bpm,true);
+  if(info.beats){S.beats=info.beats; bi=0; buildDots()}
+  const parts=[];
+  if(info.beats)parts.push(info.sig||info.beats+'박');
+  if(info.bpm)parts.push(info.bpm+' BPM');
+  $('#metGuideTxt').innerHTML=(src||'악보 첫 페이지')+'에서 <b>'+parts.join(' · ')+'</b>을(를) 인식해 추천했어요. 맞는지 확인한 뒤 저장해 보세요.';
+  $('#metSaved').textContent='추천 설정 적용됨 · 확인 후 저장해 주세요';
+  $('#metHint').textContent='악보에서 '+parts.join(' · ')+'을(를) 찾아 추천했어요!';
+}
+async function metDetectTime(docKey){ // 첫 페이지를 분석해 기본 박자·BPM 자동 추천 (PDF 텍스트 → 스캔/이미지 OCR)
+  const P=curPart(1); if(!P||P.kind==='chord'||P.kind==='demo')return;
+  try{
+    let res=null;
+    if(P.kind==='pdf'){
+      const pg=await P.pdf.getPage(1), vp=pg.getViewport({scale:1}), tc=await pg.getTextContent();
+      if(metDocKey()!==docKey||metMap()[docKey])return;
+      const items=[], raw=[];
+      for(const it of tc.items){
+        const s=(it.str||'').trim(); if(!s)continue;
+        raw.push(s);
+        const tx=pdfjsLib.Util.transform(vp.transform,it.transform);
+        items.push({s,x:tx[4]/vp.width,y:tx[5]/vp.height});
+      }
+      res=metParseTimeText(raw.join(' '),items);
+    }
+    if((!res||!res.beats)&&window.Tesseract){
+      let cv=null;
+      if(P.kind==='pdf'){
+        const pg=await P.pdf.getPage(1), v0=pg.getViewport({scale:1}), vp=pg.getViewport({scale:Math.min(1800/v0.width,2.2)});
+        const full=ocrCanvas(vp.width,vp.height); await pg.render({canvasContext:full.getContext('2d'),viewport:vp}).promise;
+        cv=ocrCanvas(Math.round(full.width*0.58),Math.round(full.height*0.42),(x,w,h)=>x.drawImage(full,0,0,w,h,0,0,w,h));
+      }else if(P.kind==='img'&&P.im){
+        const w=P.im.naturalWidth||P.im.width, h=P.im.naturalHeight||P.im.height;
+        if(w&&h)cv=ocrCanvas(Math.round(w*0.58),Math.round(h*0.42),(x,cw,ch)=>x.drawImage(P.im,0,0,cw,ch,0,0,cw,ch));
+      }
+      if(cv&&metDocKey()===docKey&&!metMap()[docKey]){
+        const ocr=await Tesseract.recognize(cv,'eng');
+        if(metDocKey()!==docKey||metMap()[docKey])return;
+        const d=ocr.data||{}, lines=d.lines||(d.blocks||[]).flatMap(b=>(b.paragraphs||[]).flatMap(p=>p.lines||[]));
+        const items=[];
+        lines.forEach(ln=>(ln.words||[]).forEach(w=>{const s=(w.text||'').trim();if(s)items.push({s,x:w.bbox.x0/cv.width,y:w.bbox.y0/cv.height})}));
+        const r2=metParseTimeText(d.text||'',items);
+        if(r2)res={beats:(res&&res.beats)||r2.beats,sig:(res&&res.sig)||r2.sig,bpm:(res&&res.bpm)||r2.bpm};
+      }
+    }
+    if(metDocKey()!==docKey||metMap()[docKey]||!res)return;
+    metApplySuggest(res,'악보 첫 페이지');
+  }catch(_){}
+}
+function metOnOpen(){ // 악보를 열 때 저장된 박자·BPM을 불러오고, 처음 여는 악보면 박자를 인식해 초기설정을 유도해요
   const k=metDocKey(), saved=k?metMap()[k]:null;
+  $('#metHint').textContent='이 곡의 박자와 BPM을 먼저 맞춰 보세요';
   if(saved){
     setBpm(saved.bpm,true); S.beats=saved.beats||4; bi=0; buildDots();
     $('#metGuide').style.display='none'; $('#metHint').classList.remove('show');
@@ -1408,6 +1485,7 @@ function metOnOpen(){ // 악보를 열 때 저장된 박자·BPM을 불러오고
     $('#metGuide').style.display='';
     $('#metSaved').textContent='아직 이 악보의 박자·BPM이 설정되지 않았어요';
     metShowHint();
+    metDetectTime(k);
   }else{
     $('#metGuide').style.display='none'; $('#metSaved').textContent='';
   }
@@ -1416,8 +1494,7 @@ function metSuggestFromBand(d){ // 공개 악보에 원곡 템포·박자가 있
   const k=metDocKey(); if(!k||metMap()[k]||!d)return;
   const bpm=Math.max(30,Math.min(240,Math.round(d.tempo||80)));
   const beats=[2,3,4,6].includes(d.beats)?d.beats:4;
-  setBpm(bpm,true); S.beats=beats; bi=0; buildDots();
-  $('#metGuideTxt').innerHTML='악보 정보에서 <b>'+beats+'박 · '+bpm+' BPM</b>을 찾아 미리 맞췄어요. 원하면 조정한 뒤 저장해 보세요.';
+  metApplySuggest({beats,bpm,sig:beats+'박'},'악보 정보');
 }
 function buildDots(){
   $('#dots').innerHTML=Array.from({length:S.beats},()=>'<div class="dot"></div>').join('');
