@@ -424,6 +424,10 @@ select{font:inherit;border:1px solid var(--line2);border-radius:10px;padding:5px
 .recMeter i{display:block;height:100%;width:0;background:var(--red);transition:width .08s}
 #recPauseBtn{display:none;flex:none;padding:7px 12px;font-size:13px;font-weight:600}
 #recCard .opt{padding:8px 0 0;margin-top:8px}
+.recGuide{margin-top:10px;padding:10px 12px;background:var(--g1);border:1px solid var(--line);border-radius:14px;font-size:12.5px;line-height:1.55;color:var(--g4);word-break:keep-all}
+.recGuide b{color:var(--ink)}
+.recLinks{display:flex;gap:8px;margin-top:10px}
+.recLinks .btn{flex:1;text-align:center;font-size:13px;padding:8px 10px}
 .recLibHd{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px}
 .recLibHd h2{margin:0}
 .recFilter{display:flex;gap:6px;align-items:center}
@@ -844,6 +848,7 @@ input.rentitle{font:inherit;font-family:var(--disp);font-size:inherit;border:0;b
 
     <!-- 녹음 -->
     <div class="card" id="recCard" data-tool="rec">
+      <h3>녹음</h3>
       <div class="recRow">
         <button class="recBtn" id="recBtn"><span class="recDot"></span><span id="recLabel">녹음 시작</span></button>
         <button class="btn sm" id="recPauseBtn" type="button">일시정지</button>
@@ -852,6 +857,13 @@ input.rentitle{font:inherit;font-family:var(--disp);font-size:inherit;border:0;b
       <div class="recMeter"><i id="recLevel"></i></div>
       <div class="opt"><div>시작 전 3초 세기<small>3·2·1 카운트다운 후 녹음을 시작해요</small></div>
         <label class="sw"><input type="checkbox" id="recCountIn" checked aria-label="시작 전 3초 세기"><span></span></label></div>
+      <div class="recGuide">
+        <b>녹음 안내</b> · 녹음 중 <b>일시정지·이어녹음</b>이 가능하며, 끝내면 현재 악보와 쪽수가 함께 자동 저장돼요. 저장된 파일은 <b>녹음함</b>에서 구간 자르기·반복·시간 메모를 남길 수 있어요.
+      </div>
+      <div class="recLinks">
+        <button type="button" class="btn sm" id="recGoLib">악보함 보기</button>
+        <button type="button" class="btn sm pink" id="recGoTakes">녹음함 보기</button>
+      </div>
     </div>
   </aside>
 </main>
@@ -1736,6 +1748,8 @@ $('#recPauseBtn').onclick=pauseRec;
 $d('#dockRec').onclick=()=>R.counting?cancelRecCount():R.on?stopRec():startRecWithCount();
 $('#recCountIn').checked=store.get('nm-rec-count',true);
 $('#recCountIn').onchange=e=>store.set('nm-rec-count',e.target.checked);
+$('#recGoLib').onclick=()=>{closeTool();openLib()};
+$('#recGoTakes').onclick=()=>{closeTool();if(S.tab!=='rec'){S.tab='rec';applyView();renderTakes()}};
 
 function addTake(blob,dur,type,meta={}){
   const ext=/mp4/.test(type)?'m4a':'webm';
