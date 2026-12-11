@@ -861,7 +861,6 @@ input.rentitle{font:inherit;font-family:var(--disp);font-size:inherit;border:0;b
         <b>녹음 안내</b> · 녹음 중 <b>일시정지·이어녹음</b>이 가능하며, 끝내면 현재 악보와 쪽수가 함께 자동 저장돼요. 저장된 파일은 <b>녹음함</b>에서 구간 자르기·반복·시간 메모를 남길 수 있어요.
       </div>
       <div class="recLinks">
-        <button type="button" class="btn sm" id="recGoLib">악보함 보기</button>
         <button type="button" class="btn sm pink" id="recGoTakes">녹음함 보기</button>
       </div>
     </div>
@@ -1748,7 +1747,6 @@ $('#recPauseBtn').onclick=pauseRec;
 $d('#dockRec').onclick=()=>R.counting?cancelRecCount():R.on?stopRec():startRecWithCount();
 $('#recCountIn').checked=store.get('nm-rec-count',true);
 $('#recCountIn').onchange=e=>store.set('nm-rec-count',e.target.checked);
-$('#recGoLib').onclick=()=>{closeTool();openLib()};
 $('#recGoTakes').onclick=()=>{closeTool();if(S.tab!=='rec'){S.tab='rec';applyView();renderTakes()}};
 
 function addTake(blob,dur,type,meta={}){
