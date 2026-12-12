@@ -506,6 +506,10 @@ kbd{background:var(--g1);border:1px solid var(--line2);border-radius:5px;padding
 @media (prefers-reduced-motion:reduce){.score-upload,.score-upload-plus{transition:none}}
 #paper.editmode #tapL,#paper.editmode #tapR{display:none}
 #editLayer{position:absolute;inset:0;z-index:4;cursor:copy}
+#editLayer.quick{pointer-events:none;cursor:default}
+#editLayer.quick .ebox{pointer-events:auto;cursor:pointer;background:transparent;border-color:transparent}
+#editLayer.quick .cpop{pointer-events:auto}
+#editLayer.quick .ebox:hover,#editLayer.quick .ebox:focus-visible{background:rgba(255,122,0,.28);outline:2px solid #ff7a00}
 .ebox{position:absolute;min-width:22px;min-height:22px;padding:0;border:1.5px dashed var(--red);background:rgba(229,50,45,.08);border-radius:5px;color:var(--red);font-size:11px;font-weight:700;line-height:1;cursor:pointer}
 .ebox:hover,.ebox:focus-visible{background:rgba(229,50,45,.22);outline:2px solid var(--red)}
 .ebox.added{background:rgba(229,50,45,.14)}
@@ -2375,7 +2379,7 @@ function redrawKey(){
   const cv=$('#cv'), ctx=cv.getContext('2d'); ctx.drawImage(S.base,0,0);
   const chords=S.keyCache[ckey()]||[], sh=shiftNow();
   const warn=chords.warn||[];
-  setDetect(chords.length?'이 페이지에서 코드 '+chords.length+'개를 찾았어요.'+(warn.length?' 주황색 점선 '+warn.length+'곳은 바뀌지 않았거나 확인이 필요해요. 위의 "읽은 코드 고치기"를 켜고 눌러서 직접 입력하세요':' 못 찾은 코드는 바뀌지 않아요'):'이 페이지에서 코드를 찾지 못했어요. 코드가 글자로 적힌 악보인지 확인해 주세요');
+  setDetect(chords.length?'이 페이지에서 코드 '+chords.length+'개를 찾았어요.'+(warn.length?' 주황색 점선 '+warn.length+'곳은 바뀌지 않았거나 확인이 필요해요. 점선 칸을 눌러서 코드를 바로 입력하세요':' 못 찾은 코드는 바뀌지 않아요'):'이 페이지에서 코드를 찾지 못했어요. 코드가 글자로 적힌 악보인지 확인해 주세요');
   if(sh)drawOverlay(ctx,cv.width,cv.height,chords,sh,flatsFor(sh));
   if(sh&&warn.length)drawWarn(ctx,cv.width,cv.height,warn);
   buildEditLayer();
@@ -2496,11 +2500,12 @@ S.edit=false;
 const keyOf=()=>ckey();
 function buildEditLayer(){
   const old=$('#editLayer'); if(old)old.remove();
-  const on=S.edit&&S.tab==='key'&&S.doc&&S.doc.type!=='chord';
-  $('#paper').classList.toggle('editmode',!!on); if(!on)return;
-  const L=document.createElement('div'); L.id='editLayer'; $('#paper').appendChild(L);
+  const keyTab=S.tab==='key'&&S.doc&&S.doc.type!=='chord', hasWarn=keyTab&&shiftNow()!==0&&((S.keyCache[keyOf()]||{}).warn||[]).length>0;
+  const on=!!(S.edit&&keyTab), quick=!on&&hasWarn; // 고치기를 안 켜도 주황색 표시는 바로 눌러서 입력할 수 있어요
+  $('#paper').classList.toggle('editmode',on); if(!on&&!quick)return;
+  const L=document.createElement('div'); L.id='editLayer'; if(quick)L.classList.add('quick'); $('#paper').appendChild(L);
   const chords=S.keyCache[keyOf()]||[];
-  chords.forEach((c,i)=>{
+  if(on)chords.forEach((c,i)=>{
     const b=document.createElement('button'); b.type='button'; b.className='ebox'+(c.added?' added':'');
     b.style.left=c.x0*100+'%'; b.style.top=c.y0*100+'%'; b.style.width=(c.x1-c.x0)*100+'%'; b.style.height=(c.y1-c.y0)*100+'%';
     b.setAttribute('aria-label','코드 '+c.t+' 고치기'); b.title='코드 고치기';
@@ -2515,7 +2520,7 @@ function buildEditLayer(){
     b.onclick=ev=>{ev.stopPropagation();openChordPop(-1,{x:w.x0,y:w.y1,warn:w})};
     L.appendChild(b);
   });
-  L.onclick=ev=>{const r=L.getBoundingClientRect();openChordPop(-1,{x:(ev.clientX-r.left)/r.width,y:(ev.clientY-r.top)/r.height})};
+  if(on)L.onclick=ev=>{const r=L.getBoundingClientRect();openChordPop(-1,{x:(ev.clientX-r.left)/r.width,y:(ev.clientY-r.top)/r.height})};
 }
 function openChordPop(i,pos){
   const L=$('#editLayer'); if(!L)return; const old=L.querySelector('.cpop'); if(old)old.remove();
