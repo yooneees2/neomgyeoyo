@@ -509,6 +509,7 @@ kbd{background:var(--g1);border:1px solid var(--line2);border-radius:5px;padding
 .ebox{position:absolute;min-width:22px;min-height:22px;padding:0;border:1.5px dashed var(--red);background:rgba(229,50,45,.08);border-radius:5px;color:var(--red);font-size:11px;font-weight:700;line-height:1;cursor:pointer}
 .ebox:hover,.ebox:focus-visible{background:rgba(229,50,45,.22);outline:2px solid var(--red)}
 .ebox.added{background:rgba(229,50,45,.14)}
+.ebox.warn{border-color:#ff7a00;background:rgba(255,122,0,.14);color:#c25a00}
 .cpop{position:absolute;z-index:6;display:flex;gap:6px;align-items:center;background:#fff;border:1px solid var(--line2);border-radius:14px;padding:8px;box-shadow:0 12px 32px rgba(0,0,0,.25);cursor:default}
 .cpop input{width:100px;border:1px solid var(--line2);border-radius:10px;padding:6px 8px;font:inherit;background:var(--g1)}
 .cpop input:focus{outline:2px solid var(--ink);outline-offset:-1px}
@@ -2096,7 +2097,7 @@ function updateKeyUI(){
   if(act)strip.scrollTo({left:act.offsetLeft-strip.clientWidth/2+act.clientWidth/2});
 }
 /* --- 이미지·PDF 속 코드 찾기 --- */
-const cleanTok=t=>t.replace(/♭/g,'b').replace(/♯/g,'#').replace(/^\d{1,2}\.(?=[A-G])/,'').replace(/^[\[\(|{]+|[\]\)|},.:;]+$/g,'').replace(/^([ACDEFG])\1$/i,(x,a)=>a.toUpperCase());
+const cleanTok=t=>t.replace(/♭/g,'b').replace(/♯/g,'#').replace(/^\d{1,2}[.\-–](?=[A-G])/,'').replace(/^[\[\(|{]+|[\]\)|},.:;]+$/g,'').replace(/^([ACDEFG])\1$/i,(x,a)=>a.toUpperCase());
 function fixOcr(c){ // 글자 인식이 ♯·♭·/ 를 잘못 읽은 코드를 바로잡아요 (코드 모양이 될 때만 받아들여요)
   if(CH.test(c)||c.length>10||!/^[A-G]/.test(c))return c;
   const tries=[
@@ -2173,7 +2174,132 @@ async function pdfTextChords(page){ // 글자가 들어 있는 PDF → 정확한
   const out=[]; lines.forEach((l,i)=>{l.toks.sort((a,b)=>a.x0-b.x0);out.push(...pickChords(l.toks,vp.width,vp.height,i))});
   return out;
 }
-async function ocrChords(canvas,quiet){ // 스캔본·이미지 → 글자 인식(OCR)
+/* --- PaddleOCR (PP-OCRv4 · ONNX Runtime Web) : 스캔본 코드 인식 --- */
+const PAD={ort:'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/',mod:'https://cdn.jsdelivr.net/npm/@gutenye/ocr-models@1.4.2/assets/',load:null,det:null,rec:null,dict:null,bad:false};
+function padLoad(){
+  if(PAD.load)return PAD.load;
+  const B=window.__paddleBase||null, ob=B||PAD.ort, mb=B||PAD.mod;
+  PAD.load=(async()=>{
+    if(!window.ort)await new Promise((ok,no)=>{const s=document.createElement('script');s.src=ob+'ort.wasm.min.js';s.onload=ok;s.onerror=()=>no(Object.assign(new Error('ort script load failed'),{net:true}));document.head.appendChild(s)});
+    ort.env.wasm.wasmPaths=ob; ort.env.wasm.numThreads=1;
+    const opt={executionProviders:['wasm']};
+    const [det,rec,dict]=await Promise.all([ort.InferenceSession.create(mb+'ch_PP-OCRv4_det_infer.onnx',opt),ort.InferenceSession.create(mb+'ch_PP-OCRv4_rec_infer.onnx',opt),fetch(mb+'ppocr_keys_v1.txt').then(r=>{if(!r.ok)throw Object.assign(new Error('dict'),{net:true});return r.text()})]);
+    PAD.det=det; PAD.rec=rec; PAD.dict=[...dict.split('\n'),' '];
+  })().catch(e=>{PAD.load=null;e.net=true;throw e});
+  return PAD.load;
+}
+function padBGR(d,n){const a=new Float32Array(n*3);for(let i=0;i<n;i++){a[i]=d[i*4+2]/255;a[n+i]=d[i*4+1]/255;a[2*n+i]=d[i*4]/255}return a}
+async function padRegions(canvas,setMsg){ // 글자가 있는 영역 찾기(det) → 영역별 글자 읽기(rec)
+  const W0=canvas.width,H0=canvas.height, k=W0>1100?1100/W0:W0<900?900/W0:1, dw=Math.max(32,Math.ceil(W0*k/32)*32), dh=Math.max(32,Math.ceil(H0*k/32)*32);
+  const rc=document.createElement('canvas'); rc.width=dw; rc.height=dh; const rx=rc.getContext('2d',{willReadFrequently:true}); rx.fillStyle='#fff'; rx.fillRect(0,0,dw,dh); rx.drawImage(canvas,0,0,dw,dh);
+  const id=rx.getImageData(0,0,dw,dh), N=dw*dh;
+  const out=await PAD.det.run({[PAD.det.inputNames[0]]:new ort.Tensor('float32',padBGR(id.data,N),[1,3,dh,dw])});
+  const pm=out[PAD.det.outputNames[0]].data, mask=new Uint8Array(N); for(let i=0;i<N;i++)mask[i]=pm[i]>0.03?1:0;
+  const seen=new Uint8Array(N), st=new Int32Array(N), boxes=[];
+  for(let s0=0;s0<N;s0++){
+    if(!mask[s0]||seen[s0])continue;
+    let sp=0,x0=1e9,y0=1e9,x1=-1,y1=-1; st[sp++]=s0; seen[s0]=1;
+    while(sp){const p=st[--sp], x=p%dw, y=(p-x)/dw; if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y;
+      for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const xx=x+dx,yy=y+dy; if(xx<0||yy<0||xx>=dw||yy>=dh)continue; const q=yy*dw+xx; if(mask[q]&&!seen[q]){seen[q]=1;st[sp++]=q}}}
+    const w=x1-x0+1,h=y1-y0+1; if(Math.min(w,h)<3)continue;
+    const d=(w*h*1.5)/(2*(w+h)); const bx0=Math.max(0,x0-d),by0=Math.max(0,y0-d),bx1=Math.min(dw,x1+1+d),by1=Math.min(dh,y1+1+d);
+    if(Math.min(bx1-bx0,by1-by0)<5||(by1-by0)/(bx1-bx0)>=1.5)continue;
+    boxes.push({x0:bx0*W0/dw,x1:bx1*W0/dw,y0:by0*H0/dh,y1:by1*H0/dh});
+  }
+  boxes.sort((a,b)=>(a.y0+a.y1)-(b.y0+b.y1)||a.x0-b.x0);
+  const res=[]; let n=0;
+  for(const b of boxes){
+    const cw=b.x1-b.x0,ch=b.y1-b.y0, w48=Math.min(1600,Math.max(16,Math.round(48*cw/ch)));
+    const c=document.createElement('canvas'); c.width=w48; c.height=48; const cx=c.getContext('2d',{willReadFrequently:true}); cx.fillStyle='#fff'; cx.fillRect(0,0,w48,48); cx.drawImage(canvas,b.x0,b.y0,cw,ch,0,0,w48,48);
+    const cd=cx.getImageData(0,0,w48,48), o=await PAD.rec.run({[PAD.rec.inputNames[0]]:new ort.Tensor('float32',padBGR(cd.data,w48*48),[1,3,48,w48])});
+    const t=o[PAD.rec.outputNames[0]], T=t.dims[1], C=t.dims[2], dat=t.data; let txt='',sum=0,cnt=0,prev=-1;
+    for(let i=0;i<T;i++){let bi=0,bv=-1e9; for(let j=0;j<C;j++){const v=dat[i*C+j]; if(v>bv){bv=v;bi=j}}
+      if(bi!==0&&bi!==prev){txt+=PAD.dict[bi-1]||'';sum+=bv;cnt++} prev=bi}
+    res.push({...b,text:txt,mean:cnt?sum/cnt:0});
+    if(setMsg)setMsg(++n/boxes.length);
+  }
+  return res;
+}
+function padSplit(canvas,b,n){ // 한 영역 안의 단어(코드) 위치를 잉크 모양으로 나눠요: 가장 넓은 틈 (n-1)개에서 자름
+  const x0=Math.max(0,Math.floor(b.x0)),y0=Math.max(0,Math.floor(b.y0)),w=Math.min(canvas.width-x0,Math.ceil(b.x1-b.x0)),h=Math.min(canvas.height-y0,Math.ceil(b.y1-b.y0));
+  if(w<2||h<2)return null;
+  const d=canvas.getContext('2d',{willReadFrequently:true}).getImageData(x0,y0,w,h).data, L=new Float32Array(w*h); let mn=255,mx=0;
+  for(let i=0;i<w*h;i++){const v=d[i*4]*.299+d[i*4+1]*.587+d[i*4+2]*.114;L[i]=v;if(v<mn)mn=v;if(v>mx)mx=v}
+  const thr=mn+(mx-mn)*0.55; if(mx-mn<40)return null;
+  const rowInk=new Int32Array(h), colInk=new Int32Array(w), ink=new Uint8Array(w*h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++)if(L[y*w+x]<thr){ink[y*w+x]=1;rowInk[y]++}
+  for(let y=0;y<h;y++){if(rowInk[y]>w*0.6)continue; for(let x=0;x<w;x++)colInk[x]+=ink[y*w+x]} // 가로줄(이음줄·괄호선)은 무시
+  let a=0,z=w-1; while(a<w&&!colInk[a])a++; while(z>a&&!colInk[z])z--; if(a>=z)return null;
+  const runs=[]; let s=-1; for(let x=a;x<=z+1;x++){const on=x<=z&&colInk[x]>0; if(on&&s<0)s=x; else if(!on&&s>=0){runs.push([s,x-1]);s=-1}}
+  const segs=[]; // 가까이 붙은 글자 조각을 가장 넓은 틈 기준으로 묶어요
+  let groups;
+  if(n<=1)groups=[[runs[0][0],runs[runs.length-1][1]]];
+  else{
+    if(runs.length<n)return null;
+    const gaps=runs.slice(1).map((r,i)=>({i,g:r[0]-runs[i][1]})).sort((p,q)=>q.g-p.g).slice(0,n-1).map(o=>o.i).sort((p,q)=>p-q);
+    groups=[]; let st=0; for(const gi of gaps){groups.push([runs[st][0],runs[gi][1]]);st=gi+1} groups.push([runs[st][0],runs[runs.length-1][1]]);
+  }
+  return groups.map(([gx0,gx1])=>{ // 단어마다 잉크가 있는 세로 범위
+    let ty0=h,ty1=-1; for(let y=0;y<h;y++){if(rowInk[y]>w*0.6)continue; for(let x=gx0;x<=gx1;x++)if(ink[y*w+x]){if(y<ty0)ty0=y;if(y>ty1)ty1=y;break}}
+    if(ty1<0){ty0=0;ty1=h-1}
+    return{x0:x0+gx0-1,x1:x0+gx1+2,y0:y0+ty0,y1:y0+ty1+1};
+  });
+}
+function padStray(canvas,y0,y1,known,bh){ // 코드 줄 높이 띠에서, 읽은 글자 밖에 남은 글자 덩어리 찾기
+  const W=canvas.width,h=y1-y0; if(h<2)return[];
+  const d=canvas.getContext('2d',{willReadFrequently:true}).getImageData(0,y0,W,h).data; let mn=255,mx=0; const L=new Float32Array(W*h);
+  for(let i=0;i<W*h;i++){const v=d[i*4]*.299+d[i*4+1]*.587+d[i*4+2]*.114;L[i]=v;if(v<mn)mn=v;if(v>mx)mx=v}
+  if(mx-mn<40)return[]; const thr=mn+(mx-mn)*0.55, col=new Int32Array(W), rowInk=new Int32Array(h);
+  for(let y=0;y<h;y++)for(let x=0;x<W;x++)if(L[y*W+x]<thr)rowInk[y]++;
+  for(let y=0;y<h;y++){if(rowInk[y]>W*0.5)continue; for(let x=0;x<W;x++)if(L[y*W+x]<thr)col[x]++}
+  const runs=[]; let s=-1; for(let x=0;x<=W;x++){const on=x<W&&col[x]>0; if(on&&s<0)s=x; else if(!on&&s>=0){runs.push([s,x-1]);s=-1}}
+  const cl=[]; for(const r of runs){const l=cl[cl.length-1]; if(l&&r[0]-l[1]<bh*0.5)l[1]=r[1]; else cl.push([r[0],r[1]])}
+  const m=bh*0.3, ext=c=>{let a=h,z=-1; for(let y=0;y<h;y++){if(rowInk[y]>W*0.5)continue; for(let x=c[0];x<=c[1];x++)if(L[y*W+x]<thr){if(y<a)a=y;if(y>z)z=y;break}} return z<0?0:(z-a+1)/h}; // 세로로 띠를 거의 채워야 글자예요 (조표 끝부분·음표 기둥 제외)
+  return cl.filter(c=>c[1]-c[0]+1>=bh*0.5&&!known.some(k=>c[1]>=k[0]-m&&c[0]<=k[1]+m)&&ext(c)>=0.6).map(c=>[c[0]-2,c[1]+3]);
+}
+async function padChords(canvas,quiet){
+  const W=canvas.width,H=canvas.height, info=m=>{if(!quiet)setDetect(m)};
+  if(!PAD.det){info('글자 인식 도구를 내려받는 중이에요 (처음 한 번, 약 30MB)'); await padLoad()}
+  info('키 변경중 0%');
+  const regs=await padRegions(canvas,f=>info('키 변경중 '+Math.round(f*100)+'%'));
+  // 같은 줄에 있는 영역끼리 묶기
+  const rows=[]; for(const r of regs){const h=r.y1-r.y0, row=rows.find(q=>{const ov=Math.min(q.y1,r.y1)-Math.max(q.y0,r.y0);return ov>0.5*Math.min(q.y1-q.y0,h)}); if(row){row.items.push(r);row.y0=Math.min(row.y0,r.y0);row.y1=Math.max(row.y1,r.y1)} else rows.push({y0:r.y0,y1:r.y1,items:[r]})}
+  rows.sort((a,b)=>a.y0-b.y0);
+  const out=[], warn=[];
+  rows.forEach((row,ln)=>{
+    row.items.sort((a,b)=>a.x0-b.x0);
+    const toks=[];
+    for(const r of row.items){
+      const words=r.text.replace(/[‘’]/g,"'").split(/\s+/).filter(Boolean); if(!words.length)continue;
+      let pos=padSplit(canvas,r,words.length);
+      if(!pos||pos.length!==words.length){ // 위치를 못 나누면 글자 수에 비례해 나눠요
+        const tot=words.reduce((s,x)=>s+x.length+1,0); let off=0; pos=words.map(x=>{const a=r.x0+(r.x1-r.x0)*off/tot; off+=x.length+1; return{x0:a,x1:r.x0+(r.x1-r.x0)*(off-1)/tot,y0:r.y0,y1:r.y1}});
+      }
+      words.forEach((s,i)=>{if(/^[a-g]$/.test(s)&&r.mean>0.9)s=s.toUpperCase(); const p=pos[i], hh=p.y1-p.y0; toks.push({s,x0:p.x0,x1:p.x1,y0:p.y0,y1:p.y1,yb:p.y1,fh:hh/0.72,conf:r.mean*100})});
+    }
+    const got=pickChords(toks,W,H,ln); out.push(...got);
+    // 코드 줄인데 코드로 읽지 못한 글자 → 확인 필요로 표시
+    const hit=new Set(got.map(g=>Math.round(g.x0*W)+','+Math.round(g.y0*H)));
+    const junk=t=>/^[\d|\-–~.x%:,'"()\[\]]*$/.test(t.s)||t.s.length<=1&&!/[A-G]/.test(t.s)||/[가-힣]/.test(t.s);
+    const cand=toks.filter(t=>!junk(t)); const nOk=got.length;
+    if(nOk>=1&&nOk>=cand.length*0.4)toks.forEach(t=>{ if(junk(t))return; const c=cleanTok(t.s); if(CH.test(fixOcr(c))||splitChords(c))return; warn.push({x0:t.x0/W,x1:t.x1/W,y0:t.y0/H,y1:t.y1/H,yb:t.y1/H,fs:(t.fh)/H,ln,txt:t.s,why:'코드로 읽지 못함'}) });
+    if(got.length>=2){ // 코드 줄 위에 있는데 아무것도 읽지 못한 글자(조표·오선과 겹친 코드 등)도 표시해요
+      const ys=got.map(g=>g.y0*H).sort((a,b)=>a-b), ye=got.map(g=>g.y1*H).sort((a,b)=>a-b), by0=Math.floor(ys[ys.length>>1])-1, by1=Math.ceil(ye[ye.length>>1])+1, bh=by1-by0;
+      const known=[...row.items.filter(r=>r.text.trim()&&r.mean>=0.5).map(r=>[r.x0,r.x1]),...got.map(g=>[g.x0*W,g.x1*W])];
+      if(bh>=6&&bh<=80)padStray(canvas,by0,by1,known,bh).forEach(c=>warn.push({x0:c[0]/W,x1:c[1]/W,y0:by0/H,y1:by1/H,yb:by1/H,fs:bh/0.72/H,ln,txt:'',why:'읽지 못한 글자가 있어요'}));
+    }
+    got.forEach((g,i)=>{ const src=toks.find(t=>Math.abs(t.x0/W-g.x0)<1e-6&&Math.abs(t.y0/H-g.y0)<1e-6); if(src&&src.conf<80)warn.push({x0:g.x0,x1:g.x1,y0:g.y0,y1:g.y1,yb:g.yb,fs:g.fs,ln,txt:g.t,why:'읽은 결과가 불확실해요'}) });
+  });
+  out.warn=warn; return out;
+}
+async function ocrChords(canvas,quiet){ // 스캔본·이미지 → 글자 인식: 기본은 PaddleOCR, 안 되면 Tesseract
+  if(!quiet&&!PAD.bad&&!window.__noPaddle){
+    try{return await padChords(canvas,quiet)}
+    catch(e){console.warn('PaddleOCR 실패, 기본 인식으로 전환',e); if(e&&e.net)PAD.bad=true; if(!window.Tesseract)throw e; setDetect('기본 글자 인식으로 읽는 중이에요')}
+  }
+  return tessChords(canvas,quiet);
+}
+async function tessChords(canvas,quiet){
   if(!window.Tesseract){const e=new Error('Tesseract 없음');e.net=true;throw e}
   const res=await Tesseract.recognize(canvas,'eng',{logger:m=>{if(!quiet&&m.status==='recognizing text')setDetect('키 변경중 '+Math.round(m.progress*100)+'%')}});
   const d=res.data, lines=d.lines||(d.blocks||[]).flatMap(b=>(b.paragraphs||[]).flatMap(p=>p.lines||[])), out=[];
@@ -2238,12 +2364,20 @@ function drawOverlay(ctx,W,H,chords,sh,fl){
   });
   ctx.textBaseline='alphabetic';
 }
+function drawWarn(ctx,W,H,warn){ // 바뀌지 않았거나 확인이 필요한 곳을 주황색 점선으로 표시 (화면에서만 보여요, 저장되는 PDF에는 안 들어가요)
+  ctx.save(); ctx.strokeStyle='#ff7a00'; ctx.fillStyle='rgba(255,122,0,.12)'; ctx.lineWidth=Math.max(2,W/500); ctx.setLineDash([ctx.lineWidth*3,ctx.lineWidth*2]);
+  const pad=Math.max(2,W/300);
+  warn.forEach(w=>{const x=w.x0*W-pad,y=w.y0*H-pad,ww=(w.x1-w.x0)*W+pad*2,hh=(w.y1-w.y0)*H+pad*2; ctx.fillRect(x,y,ww,hh); ctx.strokeRect(x,y,ww,hh)});
+  ctx.restore();
+}
 function redrawKey(){
   if(!S.base||!S.doc||S.doc.type==='chord')return;
   const cv=$('#cv'), ctx=cv.getContext('2d'); ctx.drawImage(S.base,0,0);
   const chords=S.keyCache[ckey()]||[], sh=shiftNow();
-  setDetect(chords.length?'이 페이지에서 코드 '+chords.length+'개를 찾았어요. 못 찾은 코드는 바뀌지 않아요':'이 페이지에서 코드를 찾지 못했어요. 코드가 글자로 적힌 악보인지 확인해 주세요');
+  const warn=chords.warn||[];
+  setDetect(chords.length?'이 페이지에서 코드 '+chords.length+'개를 찾았어요.'+(warn.length?' 주황색 점선 '+warn.length+'곳은 바뀌지 않았거나 확인이 필요해요. 위의 "읽은 코드 고치기"를 켜고 눌러서 직접 입력하세요':' 못 찾은 코드는 바뀌지 않아요'):'이 페이지에서 코드를 찾지 못했어요. 코드가 글자로 적힌 악보인지 확인해 주세요');
   if(sh)drawOverlay(ctx,cv.width,cv.height,chords,sh,flatsFor(sh));
+  if(sh&&warn.length)drawWarn(ctx,cv.width,cv.height,warn);
   buildEditLayer();
 }
 function refreshChord(){
@@ -2374,6 +2508,13 @@ function buildEditLayer(){
     b.onclick=ev=>{ev.stopPropagation();openChordPop(i)};
     L.appendChild(b);
   });
+  (chords.warn||[]).forEach(w=>{
+    const b=document.createElement('button'); b.type='button'; b.className='ebox warn';
+    b.style.left=w.x0*100+'%'; b.style.top=w.y0*100+'%'; b.style.width=(w.x1-w.x0)*100+'%'; b.style.height=(w.y1-w.y0)*100+'%';
+    b.setAttribute('aria-label','확인이 필요한 곳 ('+(w.txt||'')+') 고치기'); b.title=w.why||'확인이 필요해요';
+    b.onclick=ev=>{ev.stopPropagation();openChordPop(-1,{x:w.x0,y:w.y1,warn:w})};
+    L.appendChild(b);
+  });
   L.onclick=ev=>{const r=L.getBoundingClientRect();openChordPop(-1,{x:(ev.clientX-r.left)/r.width,y:(ev.clientY-r.top)/r.height})};
 }
 function openChordPop(i,pos){
@@ -2382,14 +2523,18 @@ function openChordPop(i,pos){
   const x=c?c.x0:pos.x, y=c?c.y1:pos.y;
   const pop=document.createElement('div'); pop.className='cpop'; pop.onclick=e=>e.stopPropagation();
   pop.style.left=Math.min(Math.max(x*100,0),62)+'%'; pop.style.top=Math.min(y*100+1,92)+'%';
-  const inp=document.createElement('input'); inp.value=c?c.t:''; inp.placeholder='예: Am7, G/B'; inp.setAttribute('aria-label','코드');
+  const inp=document.createElement('input'); inp.value=c?c.t:(pos&&pos.warn&&CH.test(cleanTok(pos.warn.txt||''))?cleanTok(pos.warn.txt):''); inp.placeholder='예: Am7, G/B'; inp.setAttribute('aria-label','코드');
   const ok=document.createElement('button'); ok.type='button'; ok.className='btn sm pink'; ok.textContent='확인';
   const del=document.createElement('button'); del.type='button'; del.className='btn sm'; del.textContent=c?'삭제':'취소';
   const close=()=>pop.remove();
   const apply=()=>{
     const v=inp.value.trim().replace(/\u266d/g,'b').replace(/\u266f/g,'#');
     if(!CH.test(v)){toast('코드 형식이 아니에요 (예: C, Am7, G/B)');inp.focus();return}
-    if(c){c.t=v}
+    if(c){c.t=v; if(c.warnRef)delete c.warnRef}
+    else if(pos.warn){ // 표시된 곳을 직접 고치면 원래 글자를 지우고 새 코드를 그려요
+      const w=pos.warn, wl=chords.warn||[], k=wl.indexOf(w); if(k>=0)wl.splice(k,1);
+      chords.push({t:v,pre:'',post:'',x0:w.x0,x1:w.x1,y0:w.y0,y1:w.y1,fs:w.fs,yb:w.yb,ln:w.ln});
+    }
     else{
       const cv=$('#cv'), asp=cv.width/cv.height, near=chords.reduce((b,o)=>(!b||Math.abs(o.yb-pos.y)<Math.abs(b.yb-pos.y))?o:b,null);
       const same=near&&Math.abs(near.yb-pos.y)<near.fs*1.2;
