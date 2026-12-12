@@ -76,6 +76,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start
   display:flex;align-items:center;justify-content:center;overflow:hidden;
   transition:box-shadow .08s,border-color .08s;
 }
+@media (min-width:1360px){body:not(.fs) #stage{width:calc(100vw - 48px);margin-left:calc(50% - 50vw + 24px)}}
 #stage.beat{border-color:rgba(229,50,45,.35)}
 #stage.beat.accent{border-color:var(--red);box-shadow:0 0 0 4px rgba(229,50,45,.22)}
 #paper{position:relative;display:none;background:#fff;border-radius:4px;box-shadow:0 18px 44px rgba(0,0,0,.16)}
