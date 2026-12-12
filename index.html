@@ -807,6 +807,7 @@ input.rentitle{font:inherit;font-family:var(--disp);font-size:inherit;border:0;b
       <div id="bandOff">
         <div class="keys" id="bandMsg">반주를 준비하고 있어요…</div>
         <button class="btn" id="bandFind" type="button" style="width:100%;margin-top:10px;display:none">반주 되는 악보 찾기</button>
+        <button class="btn" id="bandDemo" type="button" style="width:100%;margin-top:8px;display:none">시연용: 「주를 찾는 모든 자들이」 데이터 연결</button>
         <button class="btn" id="bandMet" type="button" style="width:100%;margin-top:8px;display:none">대신 메트로놈에 맞춰 치기</button>
       </div>
     </div>
@@ -3199,20 +3200,21 @@ async function osVecPdf(svgs,J){ // Verovio가 그린 SVG를 픽셀로 굳히지
    음 정보가 있는 공개 악보(MusicXML)는 Verovio로 화면 크기·확대에 맞춰 마디를 다시 나눠 그려요.
    100%에서는 지금처럼 PDF, 확대하면 책 모양(가로 화면이면 두 쪽)으로 바뀌어요. 독학: "넘겨"/버튼으로, 합주: 박자 따라 자동으로 넘어가요 */
 const BK={id:'',tk:null,busy:'',sig:'',pages:1,per:1,asp:.7,dir:1,shown:0,anchor:0,mids:[],rects:{},first:0}, BK_BASE=45;
-const bookOn=()=>!!(BK.tk&&BK.id===S.docId&&S.doc&&S.doc.type==='pdf'&&S.tab!=='key'&&(S.zoom||1)>1.001);
+const bkDemo=()=>!!(S.doc&&S.doc.os&&S.doc.os.demo); // 시연용: 사진 악보에 음 정보(MusicXML)를 연결한 상태
+const bookOn=()=>!!(BK.tk&&BK.id===S.docId&&S.doc&&(S.doc.type==='pdf'||bkDemo())&&S.tab!=='key'&&((S.zoom||1)>1.001||bkDemo()));
 function bkReset(){BK.pm=null;BK.id='';BK.tk=null;BK.sig='';BK.rects={};BK.mids=[];BK.shown=0;BK.anchor=0}
 function bkOpts(pw,ph,scale,mg){return {pageWidth:pw,pageHeight:ph,scale,pageMarginLeft:mg,pageMarginRight:mg,pageMarginTop:mg,pageMarginBottom:mg,adjustPageHeight:false,breaks:'auto',footer:'none',header:'auto',font:'Leipzig'}}
 async function bkEnsure(){ // 확대할 때 처음 한 번: 이 악보의 MusicXML을 받아 책 모양 도구를 준비해요
-  const id=S.docId; if(BK.tk&&BK.id===id)return true; if(BK.busy===id)return false; if(!S.doc||S.doc.type!=='pdf')return false;
+  const id=S.docId; if(BK.tk&&BK.id===id)return true; if(BK.busy===id)return false; if(!S.doc||(S.doc.type!=='pdf'&&!bkDemo()))return false;
   BK.busy=id;
   try{
     const x=await BAND.find(); if(!x||id!==S.docId)return false;
-    const [buf,band]=await Promise.all([fetch(x.url).then(r=>{if(!r.ok)throw new Error('http '+r.status);return r.arrayBuffer()}),BAND.build(x),osVrv()]);
-    const tk=new verovio.toolkit(); tk.setOptions(bkOpts(2100,2970,BK_BASE,60)); if(!tk.loadZipDataBuffer(buf))throw new Error('load');
+    const band=await BAND.build(x); await osVrv();
+    const tk=new verovio.toolkit(); tk.setOptions(bkOpts(2100,2970,BK_BASE,60)); if(!(await vrvLoad(tk,x)))throw new Error('load');
     if(id!==S.docId)return false; BK.pm=band.meas; // PDF에서 마디가 몇 쪽에 있는지
     let tm=tk.renderToTimemap({includeMeasures:true}); if(typeof tm==='string')tm=JSON.parse(tm);
     BK.mids=tm.filter(e=>e.measureOn).map(e=>e.measureOn); BK.tk=tk; BK.id=id; BK.sig=''; BK.rects={}; BK.shown=0;
-    if((S.zoom||1)>1.001){bkEnter(); render()}
+    if((S.zoom||1)>1.001||bkDemo()){bkEnter(); render()}
     return true;
   }catch(e){console.warn('책 모양 준비 실패',e); return false}
   finally{if(BK.busy===id)BK.busy=''}
@@ -3225,8 +3227,8 @@ function bkLeave(){ // 책 쪽 → PDF 쪽
   const m=BK.pm&&BK.pm[BK.anchor]; S.page=m?m.p:1; BK.shown=0;
 }
 function bkZoom(nz,oz){ // 확대·축소를 눌렀을 때. true면 여기서 처리 끝
-  if(!S.doc||S.doc.type!=='pdf')return false;
-  const had=bookOn(); S.zoom=nz; const will=BK.tk&&BK.id===S.docId&&nz>1.001;
+  if(!S.doc||(S.doc.type!=='pdf'&&!bkDemo()))return false;
+  const had=bookOn(); S.zoom=nz; const will=BK.tk&&BK.id===S.docId&&(nz>1.001||bkDemo());
   if(nz>1.001&&!BK.tk&&BK.id!==S.docId)bkEnsure(); // 준비되는 동안엔 일반 확대로 보여 줘요
   S.zoom=oz; if(!will&&!had)return false;
   S.zoom=nz; if(!had&&will)bkEnter(); else if(had&&!will)bkLeave();
@@ -3289,15 +3291,28 @@ function bkFollow(i){ // 합주: 지금 마디가 보이는 쪽으로 자동으�
    공개 악보(MusicXML)는 Verovio가 음마다 시간·높이를 알려줘요 → 그걸로 반주를 직접 연주하고,
    같은 배치로 그린 SVG에서 마디 위치를 재서 PDF 위에 표시해요 */
 const osName=x=>(x.title+(x.comp?' ('+(x.ko||x.comp)+')':'')).replace(/[\\/:*?"<>|]/g,' ').slice(0,80);
+async function vrvLoad(tk,x){ // 공개 악보는 압축(.mxl), 시연 악보는 글자 그대로의 MusicXML
+  const r=await fetch(x.url); if(!r.ok)throw new Error('http '+r.status);
+  return x.demo?tk.loadData(await r.text()):tk.loadZipDataBuffer(await r.arrayBuffer());
+}
+const DEMO_SCORE={demo:true,title:'주를 찾는 모든 자들이',url:'demo/seek-the-lord.musicxml',path:'demo/seek-the-lord'};
+function useDemoScore(){ // 시연용: 지금 연 사진 악보에 미리 옮겨 둔 음 정보를 연결해요 → 마디 확대·합주 따라가기가 돼요
+  if(!S.doc||S.doc.type==='chord'||S.doc.type==='set')return;
+  S.doc.os=DEMO_SCORE; S.page=1; S.zoom=1; bkReset(); toast('악보 데이터를 연결하는 중이에요…',2000);
+  bkEnsure().then(ok=>{
+    if(!ok&&S.doc&&S.doc.os===DEMO_SCORE){S.doc.os=null; toast('악보 데이터를 불러오지 못했어요. 인터넷 연결을 확인해 주세요',3500)}
+    else if(ok)toast('연결했어요! 확대하면 마디 단위로 나뉘고, 합주에서는 반주를 따라가요',3500);
+    BAND.prepare();
+  },()=>BAND.prepare());
+}
 const BAND={data:null,key:'',busy:null,on:false,ac:null,t0:0,a0:0,ni:0,timer:0,raf:0,mi:-1,speed:store.get('nm-band-speed',1),
   async find(){ // 지금 연 악보가 공개 악보면 그 곡을 찾아요 (악보함에서 다시 열어도 이름으로 찾아요)
-    if(!S.doc||S.doc.type!=='pdf')return null; if(S.doc.os)return S.doc.os;
+    if(!S.doc)return null; if(bkDemo())return S.doc.os; if(S.doc.type!=='pdf')return null; if(S.doc.os)return S.doc.os;
     try{await osLoad()}catch(e){return null} const n=(S.docName||'').trim(); return OS.items.find(x=>osName(x)===n)||null;
   },
   async build(x){
     if(OS.band&&OS.band[x.path])return OS.band[x.path]; OS.band=OS.band||{};
-    const [buf,tk]=await Promise.all([fetch(x.url).then(r=>{if(!r.ok)throw new Error('http '+r.status);return r.arrayBuffer()}),osVrv()]);
-    if(!tk.loadZipDataBuffer(buf))throw new Error('load'); const n=tk.getPageCount();
+    const tk=await osVrv(); if(!(await vrvLoad(tk,x)))throw new Error('load'); const n=tk.getPageCount();
     const tm=tk.renderToTimemap({includeMeasures:true});
     // 같은 설정으로 그린 SVG를 화면 밖에 잠깐 놓고 마디 위치·줄(파트)을 재요
     const box=document.createElement('div'); box.style.cssText='position:fixed;left:-20000px;top:0;visibility:hidden;pointer-events:none'; document.body.appendChild(box);
@@ -3322,7 +3337,7 @@ const BAND={data:null,key:'',busy:null,on:false,ac:null,t0:0,a0:0,ni:0,timer:0,r
     if(S.play!=='band')return; const key=S.docId, x=await this.find(); if(key!==S.docId)return;
     if(!x){this.ui();return}
     this.busy=key; this.ui();
-    try{const d=await this.build(x); if(key!==S.docId)return; if(d.pages!==S.doc.n)throw new Error('pages'); this.data=d; metSuggestFromBand(d)}
+    try{const d=await this.build(x); if(key!==S.docId)return; if(!x.demo&&d.pages!==S.doc.n)throw new Error('pages'); this.data=d; metSuggestFromBand(d)}
     catch(e){console.warn('반주 준비 실패',e); this.err=true}
     finally{if(this.busy===key)this.busy=null}
     if(key!==S.docId)return; document.body.classList.toggle('bandReady',!!this.data); this.ui(); this.paint();
@@ -3331,7 +3346,7 @@ const BAND={data:null,key:'',busy:null,on:false,ac:null,t0:0,a0:0,ni:0,timer:0,r
     const d=this.data, ok=!!d; $('#bandOn').style.display=ok?'':'none'; $('#bandOff').style.display=ok?'none':'';
     const set=S.doc&&S.doc.type==='set', noDoc=!S.doc||S.doc.type==='chord';
     $('#bandMsg').textContent=this.busy?'반주를 준비하고 있어요… 처음 한 번은 10초쯤 걸려요':noDoc?'악보를 열면 반주가 나와요':set?'여러 곡 이어보기에선 반주가 안 나와요. 곡을 하나만 열어 주세요':this.err?'반주를 만들지 못했어요. 인터넷 연결을 확인해 주세요':'이 악보는 PDF·사진이라 음 정보가 없어서 반주를 만들 수 없어요. 홈에서 공개 악보(피아노·가곡)를 찾으면 반주가 나와요';
-    $('#bandFind').style.display=(!ok&&!this.busy&&!noDoc&&!set)?'':'none'; $('#bandMet').style.display=(!ok&&!this.busy&&!noDoc)?'':'none';
+    $('#bandFind').style.display=(!ok&&!this.busy&&!noDoc&&!set)?'':'none'; $('#bandDemo').style.display=(!ok&&!this.busy&&!noDoc&&!set)?'':'none'; $('#bandMet').style.display=(!ok&&!this.busy&&!noDoc)?'':'none';
     this.err=false;
     if(ok){$('#bandAll').textContent=d.meas.length; $('#bandPlay').textContent=this.on?'❚❚ 멈춤 (Space)':'▶ 반주 시작 (Space)'; $('#bandPlay').setAttribute('aria-pressed',this.on)}
     $('#bandSpeed').innerHTML=[0.5,0.75,0.9,1].map(v=>`<button type="button" role="radio" class="chip ${v===this.speed?'on':''}" aria-checked="${v===this.speed}" data-v="${v}">${Math.round(v*100)}%</button>`).join('');
@@ -3413,6 +3428,7 @@ $$('#playSeg button').forEach(b=>b.onclick=()=>setPlay(b.dataset.play));
 document.body.classList.toggle('band',S.play==='band'); $$('#playSeg button').forEach(b=>b.setAttribute('aria-checked',b.dataset.play===(S.play||'solo')));
 $('#bandPlay').onclick=()=>BAND.on?BAND.stop():BAND.start(BAND.at||0);
 $('#bandRestart').onclick=()=>{BAND.stop(true); BAND.at=0; BAND.start(0)};
+$('#bandDemo').onclick=()=>useDemoScore();
 $('#bandFind').onclick=()=>{closeTool(); $('#tabHome').click(); setTimeout(()=>{const i=$('#hqIn'); if(i){i.focus(); toast('곡 이름을 검색하면 "피아노 연주 악보·가곡" 목록이 반주 되는 악보예요',3800)}},200)};
 $('#bandMet').onclick=()=>setTool('met');
 $('#bandLayer').onclick=ev=>{const r=ev.currentTarget.getBoundingClientRect(); BAND.seekAt((ev.clientX-r.left)/r.width,(ev.clientY-r.top)/r.height)};
