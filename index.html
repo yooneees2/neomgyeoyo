@@ -2269,7 +2269,7 @@ function applyView(){
   const hasDoc=!!S.doc&&S.doc.type!=='chord', home=!chord&&S.tab==='home';
   $('#tools').style.display=(home||rec)?'none':'flex'; if(home||rec){S.tool=null;if(S.fs)setFs(false)} syncTools();
   $('#keyUpload').style.display=((key||turn)&&!chord&&!hasDoc)?'flex':'none'; $('#newScore').style.display=((key||turn)&&!chord&&hasDoc)?'':'none';
-  {const sb=$('#saveLib'),can=((key||turn)&&!chord&&hasDoc&&(S.doc.type==='pdf'||S.doc.type==='img')&&S.docFilesId===S.docId&&!!S.docFiles); sb.style.display=can?'':'none'; const sv=S.libId===S.docId; sb.classList.toggle('done',sv); sb.textContent=sv?'✓ 악보함에 저장됨':'악보함 저장'; sb.disabled=sv} if(hasDoc||chord)upMenu(false);
+  {const sb=$('#saveLib'),can=((key||turn)&&!chord&&hasDoc&&(S.doc.type==='pdf'||S.doc.type==='img')&&S.docFilesId===S.docId&&!!S.docFiles&&S.libId!==S.docId); sb.style.display=can?'':'none'} if(hasDoc||chord)upMenu(false);
   $('#landing').style.display=home?'flex':'none'; $('#libBtn').style.display=home?'none':''; document.body.classList.toggle('home',home); $('main').style.display=home?'none':'';
   const isSet=!!S.doc&&S.doc.type==='set'&&!chord&&!rec; $('#setSide').style.display=isSet?'flex':'none'; $('main').classList.toggle('hasSet',isSet); if(isSet)renderSetList();
   if(home&&window.__homeReady)homeShown();
