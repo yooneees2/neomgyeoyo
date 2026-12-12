@@ -1239,15 +1239,22 @@ window.addEventListener('keydown',e=>{
 function upMenu(on){$('#upChoose').style.display=on?'flex':'none'; if(on)$('#upLib').focus()}
 $('#keyUpload').onclick=()=>upMenu(true);
 $('#newScore').onclick=()=>upMenu(true);
-async function libSaveNow(){ // 자동 저장이 안 됐을 때 직접 악보함에 넣어요
+async function libSaveNow(name){ // 자동 저장이 안 됐을 때 직접 악보함에 넣어요
   const files=S.docFilesId===S.docId&&S.docFiles; if(!files||!S.doc||S.libId===S.docId)return;
   try{
     const old=await libGet(S.docId);
-    if(!old){await libPut({id:S.docId,name:S.docName,kind:S.doc.type,files,pages:S.doc.n,folder:'',lastPage:S.page||1,addedAt:Date.now(),openedAt:Date.now()});const id=S.docId,k=S.doc.type;makeThumb(files,k).then(d=>d&&libSetThumb(id,d)).catch(()=>{})}
+    if(!old){await libPut({id:S.docId,name:name||S.docName,kind:S.doc.type,files,pages:S.doc.n,folder:'',lastPage:S.page||1,addedAt:Date.now(),openedAt:Date.now()});const id=S.docId,k=S.doc.type;makeThumb(files,k).then(d=>d&&libSetThumb(id,d)).catch(()=>{})}
     S.libId=S.docId; toast('내 악보함에 저장했어요'); if(typeof acRefreshLib==='function')acRefreshLib(); applyView();
   }catch(e){console.warn(e);toast('악보함에 저장하지 못했어요. 브라우저 저장공간(시크릿 모드·용량)을 확인해 주세요',4200)}
 }
-$('#saveLib').onclick=libSaveNow;
+$('#saveLib').onclick=()=>{
+  if(S.libId===S.docId)return; const w=document.createElement('div');
+  w.style.cssText='position:fixed;inset:0;z-index:90;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center';
+  w.innerHTML='<form style="background:#fff;border-radius:16px;padding:22px;width:min(360px,90vw);display:flex;flex-direction:column;gap:12px;box-shadow:0 10px 40px rgba(0,0,0,.25)"><b style="font-size:16px">악보함에 저장</b><input id="slName" maxlength="60" placeholder="악보 이름" style="font:inherit;padding:10px 12px;border:1px solid #ccc;border-radius:10px"><div style="display:flex;gap:8px;justify-content:flex-end"><button type="button" id="slNo" style="border:0;background:#eee;font:inherit;padding:8px 16px;border-radius:999px;cursor:pointer">취소</button><button type="submit" style="border:0;background:#2f7d4f;color:#fff;font:inherit;font-weight:600;padding:8px 16px;border-radius:999px;cursor:pointer">저장</button></div></form>';
+  document.body.appendChild(w); const inp=w.querySelector('#slName'); inp.value=S.docName||''; setTimeout(()=>{inp.focus();inp.select()},30);
+  const close=()=>w.remove(); w.querySelector('#slNo').onclick=close; w.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape')close()},true);
+  w.querySelector('form').onsubmit=e=>{e.preventDefault(); const n=inp.value.trim()||S.docName; close(); S.docName=n; libSaveNow(n)};
+};
 $('#upFile').onclick=()=>{upMenu(false);$('#file').click()};
 $('#upLib').onclick=()=>{upMenu(false);openLib()};
 $('#upChoose').onclick=e=>{if(e.target===$('#upChoose'))upMenu(false)};
@@ -2496,8 +2503,7 @@ async function libOnOpen(files){ // 열 때마다 악보함에 넣고, 이미 �
   try{
     let it=await libGet(S.docId);
     if(it){it.openedAt=Date.now(); if(it.lastPage>1&&it.lastPage<=S.doc.n){S.page=it.lastPage;setTimeout(()=>toast(S.page+'쪽에서 이어서 열었어요'),50)} await libPut(it)}
-    else{await libPut({id:S.docId,name:S.docName,kind:S.doc.type,files,pages:S.doc.n,folder:'',lastPage:1,addedAt:Date.now(),openedAt:Date.now()});const id=S.docId,k=S.doc.type;makeThumb(files,k).then(d=>d&&libSetThumb(id,d)).catch(()=>{});setTimeout(()=>toast('내 악보함에 저장했어요'),50)}
-    S.libId=S.docId;
+    S.libId=it?S.docId:null; // 처음 여는 악보는 '악보함 저장'을 눌러야 저장돼요
   }catch(e){console.warn(e);if(!libWarned){libWarned=true;setTimeout(()=>toast('악보함에 저장하지 못했어요. 악보는 그대로 볼 수 있어요',3800),50)}}
 }
 function libSavePage(){
