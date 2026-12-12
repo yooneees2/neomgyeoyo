@@ -2368,10 +2368,13 @@ function drawOverlay(ctx,W,H,chords,sh,fl){
   });
   ctx.textBaseline='alphabetic';
 }
+function warnBox(w,W,H){ // 눌러서 고치기 쉽도록 표시 칸을 글자보다 넉넉하게 키워요
+  const h=w.y1-w.y0, py=Math.max(h*0.7,10/H), px=py*H/W, cx=(w.x0+w.x1)/2, hw=Math.max((w.x1-w.x0)/2+px, 1.5*h*H/W+px);
+  return{x0:cx-hw,x1:cx+hw,y0:w.y0-py,y1:w.y1+py};
+}
 function drawWarn(ctx,W,H,warn){ // 바뀌지 않았거나 확인이 필요한 곳을 주황색 점선으로 표시 (화면에서만 보여요, 저장되는 PDF에는 안 들어가요)
   ctx.save(); ctx.strokeStyle='#ff7a00'; ctx.fillStyle='rgba(255,122,0,.12)'; ctx.lineWidth=Math.max(2,W/500); ctx.setLineDash([ctx.lineWidth*3,ctx.lineWidth*2]);
-  const pad=Math.max(2,W/300);
-  warn.forEach(w=>{const x=w.x0*W-pad,y=w.y0*H-pad,ww=(w.x1-w.x0)*W+pad*2,hh=(w.y1-w.y0)*H+pad*2; ctx.fillRect(x,y,ww,hh); ctx.strokeRect(x,y,ww,hh)});
+  warn.forEach(w=>{const b=warnBox(w,W,H),x=b.x0*W,y=b.y0*H,ww=(b.x1-b.x0)*W,hh=(b.y1-b.y0)*H; ctx.fillRect(x,y,ww,hh); ctx.strokeRect(x,y,ww,hh)});
   ctx.restore();
 }
 function redrawKey(){
@@ -2515,9 +2518,10 @@ function buildEditLayer(){
   });
   (chords.warn||[]).forEach(w=>{
     const b=document.createElement('button'); b.type='button'; b.className='ebox warn';
-    b.style.left=w.x0*100+'%'; b.style.top=w.y0*100+'%'; b.style.width=(w.x1-w.x0)*100+'%'; b.style.height=(w.y1-w.y0)*100+'%';
+    const cv0=$('#cv'), wb=warnBox(w,cv0.width,cv0.height);
+    b.style.left=wb.x0*100+'%'; b.style.top=wb.y0*100+'%'; b.style.width=(wb.x1-wb.x0)*100+'%'; b.style.height=(wb.y1-wb.y0)*100+'%';
     b.setAttribute('aria-label','확인이 필요한 곳 ('+(w.txt||'')+') 고치기'); b.title=w.why||'확인이 필요해요';
-    b.onclick=ev=>{ev.stopPropagation();openChordPop(-1,{x:w.x0,y:w.y1,warn:w})};
+    b.onclick=ev=>{ev.stopPropagation();openChordPop(-1,{x:w.x0,y:wb.y1,warn:w})};
     L.appendChild(b);
   });
   if(on)L.onclick=ev=>{const r=L.getBoundingClientRect();openChordPop(-1,{x:(ev.clientX-r.left)/r.width,y:(ev.clientY-r.top)/r.height})};
