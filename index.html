@@ -495,7 +495,7 @@ kbd{background:var(--g1);border:1px solid var(--line2);border-radius:5px;padding
 .score-upload strong{font-family:var(--disp);font-size:28px;font-weight:400;letter-spacing:-0.02em}
 .score-upload-help{font-size:16px;line-height:1.6;color:var(--g4)}
 .score-upload-format{font-size:14px;color:var(--soft)}
-#newScore{position:absolute;right:18px;top:18px;z-index:5;border:0;background:#fff;color:var(--ink);font:inherit;font-size:14px;font-weight:600;padding:9px 16px;border-radius:999px;box-shadow:0 2px 10px rgba(0,0,0,.08);cursor:pointer}#newScore:hover{background:#f1f1ee}body.fs #newScore{display:none!important}
+#newScore{position:absolute;right:18px;top:18px;z-index:5;border:0;background:#fff;color:var(--ink);font:inherit;font-size:14px;font-weight:600;padding:9px 16px;border-radius:999px;box-shadow:0 2px 10px rgba(0,0,0,.08);cursor:pointer}#newScore:hover{background:#f1f1ee}body.fs #newScore{display:none!important}#saveLib{position:absolute;right:122px;top:18px;z-index:5;border:0;background:#fff;color:var(--ink);font:inherit;font-size:14px;font-weight:600;padding:9px 16px;border-radius:999px;box-shadow:0 2px 10px rgba(0,0,0,.08);cursor:pointer}#saveLib:hover{background:#f1f1ee}#saveLib.done{color:#2f7d4f;cursor:default}body.fs #saveLib{display:none!important}
 #upChoose{position:absolute;inset:6% 12%;z-index:4;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(255,255,255,.96);border:2px dashed var(--red);border-radius:28px;animation:hin .25s var(--ease) backwards}
 #upChoose button{width:min(280px,80%);padding:16px 20px;border:1.5px solid var(--ink);border-radius:999px;background:#fff;font-size:17px;font-weight:600;cursor:pointer;transition:background .15s,color .15s}
 #upChoose button#upFile{background:var(--ink);color:#fff}
@@ -703,6 +703,7 @@ input.rentitle{font:inherit;font-family:var(--disp);font-size:inherit;border:0;b
         <span class="score-upload-help">클릭하거나 악보를 여기에 끌어다 놓으세요</span>
         <span class="score-upload-format">PDF · 이미지 파일</span>
       </button>
+      <button type="button" id="saveLib" style="display:none" aria-label="현재 악보를 악보함에 저장">악보함 저장</button>
       <button type="button" id="newScore" style="display:none" aria-label="새 악보 열기">+ 새 악보</button>
       <div id="upChoose" role="menu" aria-label="악보 추가 방법" style="display:none"><button type="button" role="menuitem" id="upLib">악보함에서 고르기</button><button type="button" role="menuitem" id="upFile">내 파일 열기</button><span>PDF · 이미지 파일</span></div>
       <div id="drop">악보를 여기에 놓아 주세요 </div>
@@ -1050,7 +1051,7 @@ async function openFiles(fileList){
       S.doc={type:'img',imgs:els,n:els.length}; S.docId='img:'+imgs.map(fp).join(',')+':'+els.length;
       S.docName=baseName(imgs[0].name)+(imgs.length>1?' 외 '+(imgs.length-1)+'장':''); used=imgs;
     }else{toast('PDF나 이미지(JPG·PNG) 파일을 올려 주세요');return}
-    S.page=1; await libOnOpen(used); afterOpen();
+    S.page=1; S.docFiles=used; S.docFilesId=S.docId; await libOnOpen(used); afterOpen();
     if(pdfs.length>1)toast('PDF는 한 번에 하나만 열려요. 첫 번째 파일을 열었어요',3800);
     else if(pdf&&imgs.length)toast('PDF와 이미지를 함께 올리면 PDF만 열려요',3800);
   }catch(e){
@@ -1238,6 +1239,15 @@ window.addEventListener('keydown',e=>{
 function upMenu(on){$('#upChoose').style.display=on?'flex':'none'; if(on)$('#upLib').focus()}
 $('#keyUpload').onclick=()=>upMenu(true);
 $('#newScore').onclick=()=>upMenu(true);
+async function libSaveNow(){ // 자동 저장이 안 됐을 때 직접 악보함에 넣어요
+  const files=S.docFilesId===S.docId&&S.docFiles; if(!files||!S.doc||S.libId===S.docId)return;
+  try{
+    const old=await libGet(S.docId);
+    if(!old){await libPut({id:S.docId,name:S.docName,kind:S.doc.type,files,pages:S.doc.n,folder:'',lastPage:S.page||1,addedAt:Date.now(),openedAt:Date.now()});const id=S.docId,k=S.doc.type;makeThumb(files,k).then(d=>d&&libSetThumb(id,d)).catch(()=>{})}
+    S.libId=S.docId; toast('내 악보함에 저장했어요'); if(typeof acRefreshLib==='function')acRefreshLib(); applyView();
+  }catch(e){console.warn(e);toast('악보함에 저장하지 못했어요. 브라우저 저장공간(시크릿 모드·용량)을 확인해 주세요',4200)}
+}
+$('#saveLib').onclick=libSaveNow;
 $('#upFile').onclick=()=>{upMenu(false);$('#file').click()};
 $('#upLib').onclick=()=>{upMenu(false);openLib()};
 $('#upChoose').onclick=e=>{if(e.target===$('#upChoose'))upMenu(false)};
@@ -2251,7 +2261,8 @@ function applyView(){
   if(!key){S.edit=false;$('#tgEdit').checked=false}
   const hasDoc=!!S.doc&&S.doc.type!=='chord', home=!chord&&S.tab==='home';
   $('#tools').style.display=(home||rec)?'none':'flex'; if(home||rec){S.tool=null;if(S.fs)setFs(false)} syncTools();
-  $('#keyUpload').style.display=((key||turn)&&!chord&&!hasDoc)?'flex':'none'; $('#newScore').style.display=((key||turn)&&!chord&&hasDoc)?'':'none'; if(hasDoc||chord)upMenu(false);
+  $('#keyUpload').style.display=((key||turn)&&!chord&&!hasDoc)?'flex':'none'; $('#newScore').style.display=((key||turn)&&!chord&&hasDoc)?'':'none';
+  {const sb=$('#saveLib'),can=((key||turn)&&!chord&&hasDoc&&(S.doc.type==='pdf'||S.doc.type==='img')&&S.docFilesId===S.docId&&!!S.docFiles); sb.style.display=can?'':'none'; const sv=S.libId===S.docId; sb.classList.toggle('done',sv); sb.textContent=sv?'✓ 악보함에 저장됨':'악보함 저장'; sb.disabled=sv} if(hasDoc||chord)upMenu(false);
   $('#landing').style.display=home?'flex':'none'; $('#libBtn').style.display=home?'none':''; document.body.classList.toggle('home',home); $('main').style.display=home?'none':'';
   const isSet=!!S.doc&&S.doc.type==='set'&&!chord&&!rec; $('#setSide').style.display=isSet?'flex':'none'; $('main').classList.toggle('hasSet',isSet); if(isSet)renderSetList();
   if(home&&window.__homeReady)homeShown();
