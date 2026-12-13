@@ -1365,6 +1365,7 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
 let rec=null,lastCmd=0,warnedHeadset=false;
 function handleSpeech(t,final){
   const s=t.replace(/\s+/g,'');
+  if(final===true&&!s.includes('녹음')){const c=cmdList(t); if(c.length>1&&Date.now()-lastCmd>=1200){c.forEach(x=>runCmd(x,t));return true}}
   if(s.includes('녹음')){ // "녹음" → 시작, "녹음 끝/정지" → 종료
     if(/끝|정지|그만|멈춰|중지/.test(s)){if(R.counting){cancelRecCount();return true} if(R.on){stopRec();return true}return false}
     if(!R.on&&!R.counting){startRecWithCount();return true}
@@ -1376,6 +1377,20 @@ function handleSpeech(t,final){
   const exact=/넘겨|다음/.test(s), near=!exact&&(/넘어|넘기|넘길|넘김|넘겼|넘게|남겨|냄겨|넘거/.test(s)||fuzzyNext(t));
   if(exact||near){lastCmd=now; vCount(near,t); go(S.page+1); if(near)bubble('"'+t.trim().slice(0,10)+'" → 넘겨로 알아들었어요'); return true} // 비슷하게 들린 말도 넘기고, 그렇게 알아들었다고 보여 줘요
   return false;
+}
+// 한 문장 안의 쪽 넘기기 명령을 순서대로 뽑아요. 연주 소리가 계속 나면 크롬이 문장을 안 끊어서 "넘겨 … 넘겨"가 한 문장으로 와요
+// 긴 표현을 먼저 잡아서 "이전 페이지로 돌아가", "다음 장으로 넘겨"처럼 단어가 둘이어도 한 번으로 세요
+const CMD_RE=/(?:처음|첫장|첫페이지|맨앞)(?:페이지|장|쪽)?(?:으로|로)?(?:돌아가|가)?|(?:뒤로|이전|전페이지|앞페이지|앞장)(?:페이지|장|쪽)?(?:으로|로)?(?:돌아가|가|넘겨)?|돌아가|(?:다음)(?:페이지|장|쪽)?(?:으로|로)?(?:넘겨|넘어가|넘어|넘기|가)?|넘겨|넘어가?|넘기|넘길|넘김|넘겼|넘게|남겨|냄겨|넘거/g;
+function cmdList(t){
+  const s=(t||'').replace(/\s+/g,'').replace(/녹음/g,' ');
+  const out=(s.match(CMD_RE)||[]).map(m=>/^(처음|첫|맨앞)/.test(m)?{k:'first'}:/^(뒤로|이전|전페이지|앞페이지|앞장|돌아가)/.test(m)?{k:'prev'}:{k:'next',near:!/넘겨|다음/.test(m)});
+  if(!out.length)(t||'').split(/\s+/).forEach(w=>{if(w&&!/녹음/.test(w)&&fuzzyNext(w))out.push({k:'next',near:true})}); // 남겨·넘겨요 같은 비슷한 소리
+  return out;
+}
+function runCmd(c,t){
+  lastCmd=Date.now();
+  if(c.k==='first')go(1); else if(c.k==='prev')go(S.page-1);
+  else{vCount(c.near,t); go(S.page+1); if(c.near)bubble('"'+t.trim().slice(0,10)+'" → 넘겨로 알아들었어요')}
 }
 // 인식 기록: 발표용 테스트(조용할 때·연주할 때 30번씩)에서 몇 번 넘어갔는지 세어요
 const VC={n:0,fix:0};
@@ -1390,21 +1405,26 @@ function voiceStat(){const h=$d('#voiceHint'); h.textContent=!S.voice?'끄는 �
 function voiceMake(){
   if(rec){try{rec.onend=rec.onerror=rec.onresult=rec.onstart=null;rec.abort()}catch(_){}}
   const r=rec=new SR(); r.lang='ko-KR'; r.continuous=true; r.interimResults=true; r.maxAlternatives=5;
-  let handledIdx=-1; // 이미 처리한 문장은 다시 처리하지 않음 (인식을 끊지 않고 계속 듣기)
-  r.onstart=()=>{V.t0=performance.now();handledIdx=-1;V.alive=true;V.fails=0;V.ev='마이크 연결됨, 소리 기다리는 중';voiceStat()};
+  // 이번에 듣는 동안 들린 말 전체에서 명령 수를 세고, 늘어난 만큼만 처리해요.
+  // 크롬이 말을 여러 조각으로 보냈다가 합쳐도 전체 개수는 그대로라 두 번 넘어가지 않고, 같은 문장 안에서 또 "넘겨"라고 해도 넘어가요
+  let fired=0, recDone={}, altDone={};
+  r.onstart=()=>{V.t0=performance.now();fired=0;recDone={};altDone={};V.alive=true;V.fails=0;V.ev='마이크 연결됨, 소리 기다리는 중';voiceStat()};
   r.onaudiostart=()=>{V.ev='마이크 연결됨, 소리 기다리는 중';voiceStat()};
   r.onsoundstart=()=>{V.ev='소리가 들려요';voiceStat()};
   r.onspeechstart=()=>{V.ev='말소리가 들려요, 알아듣는 중…';voiceStat()};
   r.onspeechend=()=>{V.ev='알아듣는 중…';voiceStat()};
   r.onnomatch=()=>{V.ev='무슨 말인지 못 알아들었어요';voiceStat()};
   r.onresult=e=>{
-    for(let i=e.resultIndex;i<e.results.length;i++){
-      if(i<=handledIdx)continue;
-      const x=e.results[i], t=x[0].transcript;
-      bubble(t); V.last=t; voiceStat();
-      let res=false; for(let k=0;k<x.length&&!res;k++)res=handleSpeech(x[k].transcript,x.isFinal); // 1순위 해석이 틀려도 다른 후보에 "넘겨"가 있으면 인식
-      if(res){handledIdx=i}
-      if(res==='keep')return;
+    const all=e.results, last=all[all.length-1], t=last[0].transcript; let top='';
+    for(let i=0;i<all.length;i++)top+=' '+all[i][0].transcript;
+    bubble(t); V.last=t; voiceStat();
+    for(let i=e.resultIndex;i<all.length;i++){const ti=all[i][0].transcript; if(!recDone[i]&&/녹음/.test(ti.replace(/\s+/g,''))&&handleSpeech(ti,all[i].isFinal))recDone[i]=1}
+    const cmds=cmdList(top);
+    for(let j=fired;j<cmds.length;j++)runCmd(cmds[j],t);
+    fired=last.isFinal?cmds.length:Math.max(fired,cmds.length); // 문장이 끝나면 고쳐 들은 결과에 맞춰 다시 맞춰요
+    for(let i=e.resultIndex;i<all.length;i++){ // 끝난 문장의 1순위에 명령이 없는데 다른 후보에 "넘겨"가 있으면 그것도 넘겨요
+      const y=all[i]; if(!y.isFinal||altDone[i]||cmdList(y[0].transcript).length)continue;
+      for(let k=1;k<y.length;k++){const c=cmdList(y[k].transcript); if(c.length){altDone[i]=1; c.forEach(z=>runCmd(z,y[k].transcript)); break}}
     }
   };
   r.onerror=e=>{
@@ -1448,7 +1468,7 @@ async function localLoad(){
   if(LV.pipe||window.__asrMock)return LV.pipe;
   LV.load=true;LV.pct=0;voiceStat();
   try{
-    const m=await import(AI_URL); m.env.allowLocalModels=false; const files={};
+    const m=await import(AI_URL); m.env.allowLocalModels=false; let files={}; // 그래픽 칩 실패 후 다시 받을 때 비워야 해서 let
     const cb={progress_callback:p=>{if(p&&p.file&&p.total){files[p.file]={l:p.loaded||0,t:p.total};let l=0,t=0;for(const k in files){l+=files[k].l;t+=files[k].t}LV.pct=t?Math.round(l/t*100):0;voiceStat()}}};
     const warm=new Float32Array(8000);
     if(navigator.gpu){ // 그래픽 칩(WebGPU)이 있으면 훨씬 빨라요
