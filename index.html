@@ -447,6 +447,23 @@ select.hchip.on{background-color:var(--ink);color:#fff}
 #chordEdit textarea{flex:1;border:1px solid var(--line2);border-radius:12px;padding:14px;font-family:'D2Coding','Nanum Gothic Coding',ui-monospace,Menlo,Consolas,monospace;font-size:16px;resize:none;background:var(--g1)}
 #chordEdit textarea:focus{outline:2px solid var(--ink);outline-offset:-1px}
 #chordEdit .hint{color:var(--soft);font-size:13px;line-height:1.6}
+.dstat{border-radius:12px;padding:10px 12px 12px;background:var(--g1);font-size:13px;line-height:1.5;position:relative;overflow:hidden;margin-bottom:12px;color:#555}
+.dstat.ok{background:#eaf6ee;color:#1f6b3a}.dstat.ok::before{content:'✓ ';font-weight:700}
+.dstat.warn{background:#fff3e6;color:#9a4b00}.dstat.warn::before{content:'! ';font-weight:700}
+.dstat.busy::after{content:'';position:absolute;left:0;bottom:0;height:3px;width:var(--p,35%);background:var(--red);transition:width .3s;animation:dslide 1.2s ease-in-out infinite}
+.dstat.busy.hasp::after{animation:none}
+@keyframes dslide{0%{left:-35%}100%{left:100%}}
+.karrow{font-size:24px;color:var(--soft)}
+.ksec{font-weight:600;font-size:14px;margin:4px 0 2px}.ksec span{font-weight:400;color:var(--soft);font-size:12px}
+.keyTipBox{background:var(--g1);border-radius:12px;padding:10px 12px;font-size:12.5px;line-height:1.6;color:#555;margin:10px 0 4px}
+.kmore{border-top:1px solid var(--line);margin-top:10px}
+.kmore summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 2px;cursor:pointer;font-weight:600;list-style:none}
+.kmore summary::-webkit-details-marker{display:none}
+.kmore summary::after{content:'›';font-size:20px;color:var(--soft);transform:rotate(90deg);transition:transform .15s;margin-left:2px}
+.kmore[open] summary::after{transform:rotate(-90deg)}
+.kmore summary small{margin-left:auto;font-weight:400;color:var(--soft);font-size:12px}
+.keySave{margin-top:12px}
+.keySave .keys{text-align:center;margin-top:6px}
 .keyShow{display:flex;align-items:center;justify-content:center;gap:18px;margin-bottom:10px;text-align:center}
 .keyShow small{display:block;color:var(--soft);font-size:12px}
 .keyShow b{font-family:var(--disp);font-size:40px;font-weight:400;letter-spacing:-0.02em}
@@ -886,27 +903,29 @@ input.rentitle{font:inherit;font-family:var(--disp);font-size:inherit;border:0;b
     <!-- 키 바꾸기 (코드 악보 모드) -->
     <div class="card" id="keyCard" data-tool="key">
       <h3>키 바꾸기</h3>
-      <div class="keys" id="detectInfo" style="margin-bottom:8px">악보를 열면 코드를 자동으로 찾아요</div>
-      <div class="opt" id="optEdit"><div>읽은 코드 고치기<small>잘못 읽은 코드를 누르면 고치고, 빈 곳을 누르면 코드를 추가해요</small></div>
-        <label class="sw"><input type="checkbox" id="tgEdit" aria-label="읽은 코드 고치기"><span></span></label></div>
+      <div class="keys dstat" id="detectInfo">악보를 열면 코드를 자동으로 찾아요</div>
       <div class="keyShow">
-        <div><small>원래 키</small><b id="kOrig">C</b></div><span style="font-size:24px">→</span>
-        <div><small>소리 나는 키</small><b id="kNow">C</b></div>
+        <div><small>원래 키</small><b id="kOrig">C</b></div><span class="karrow">→</span>
+        <div><small>바꾼 키</small><b id="kNow">C</b></div>
       </div>
-      <div class="keys" style="margin-bottom:2px">원하는 키를 눌러 보세요 (옆으로 밀어서 더 보기)</div>
+      <div class="ksec">바꿀 키를 고르세요 <span>(옆으로 밀어서 더 보기)</span></div>
       <div class="keyStrip" id="keyStrip"></div>
       <div class="mrow">
-        <button class="round" id="kDown">−</button><span class="tag" id="kOff">±0</span><button class="round" id="kUp">+</button>
+        <button class="round" id="kDown" aria-label="반음 내리기">−</button><span class="tag" id="kOff">±0</span><button class="round" id="kUp" aria-label="반음 올리기">+</button>
         <button class="btn sm" id="kReset">↺ 원래대로</button>
       </div>
-      <div class="opt"><div>원래 키 직접 선택<small>자동으로 맞췄어요</small></div><select id="kOrigSel"></select></div>
-      <div class="opt"><div>카포<small>화면 코드를 카포 기준으로</small></div>
-        <select id="capoSel"><option value="0">없음</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option></select></div>
-      <div class="opt"><div>내 악기<small>읽는 코드를 바꿔 보여줘요</small></div>
-        <select id="instSel"><option value="0">소리 그대로 (기타·피아노·보컬)</option><option value="2">Bb 악기 (클라리넷·트럼펫·테너색소폰)</option><option value="9">Eb 악기 (알토·바리톤 색소폰)</option><option value="7">F 악기 (호른)</option></select></div>
-      <div class="keys" id="keyTip" style="margin-top:6px"></div>
-      <button class="btn pink" id="saveKeyPdf" style="width:100%;margin-top:12px">바뀐 악보 저장</button>
-      <div class="keys" style="margin-top:6px;text-align:center">키를 바꾼 뒤 눌러요. PDF 파일로 받거나 내 악보함에 담을 수 있어요</div>
+      <div class="keyTipBox" id="keyTip"></div>
+      <details class="kmore" id="keyMore"><summary><span>자세히 설정</span><small id="keyMoreSum"></small></summary>
+        <div class="opt" id="optEdit"><div>읽은 코드 고치기<small>잘못 읽은 코드를 누르면 고치고, 빈 곳을 누르면 코드를 추가해요</small></div>
+          <label class="sw"><input type="checkbox" id="tgEdit" aria-label="읽은 코드 고치기"><span></span></label></div>
+        <div class="opt"><div>원래 키 직접 선택<small>자동으로 맞췄어요. 틀렸을 때만 바꾸세요</small></div><select id="kOrigSel"></select></div>
+        <div class="opt"><div>카포<small>화면 코드를 카포 기준으로</small></div>
+          <select id="capoSel"><option value="0">없음</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option></select></div>
+        <div class="opt"><div>내 악기<small>읽는 코드를 바꿔 보여줘요</small></div>
+          <select id="instSel"><option value="0">소리 그대로 (기타·피아노·보컬)</option><option value="2">Bb 악기 (클라리넷·트럼펫·테너색소폰)</option><option value="9">Eb 악기 (알토·바리톤 색소폰)</option><option value="7">F 악기 (호른)</option></select></div>
+      </details>
+      <div class="keySave"><button class="btn pink" id="saveKeyPdf" style="width:100%">바뀐 악보 저장</button>
+        <div class="keys">PDF로 받거나 내 악보함에 담을 수 있어요</div></div>
     </div>
 
     <!-- 반주 (연주모드) -->
@@ -2251,9 +2270,11 @@ function updateKeyUI(){
   // 카포 추천: 소리 나는 키 기준으로 쉬운 모양(C·G·D·A·E / Am·Em·Dm)
   const T=((S.kIdx+S.kOff)%12+12)%12, ok=S.kMinor?{9:'Am',4:'Em',2:'Dm'}:{0:'C',7:'G',2:'D',9:'A',4:'E'};
   const tips=[]; for(let c=0;c<=7;c++){const sp=(T-c+12)%12; if(ok[sp])tips.push((c?`카포 ${c}`:'카포 없이')+' → '+ok[sp]+' 모양')}
-  let html='쉬운 모양 추천: '+(tips.length?tips.slice(0,4).join(' · '):'쉬운 오픈 코드 모양이 없어요 (바레 코드 필요)');
+  let html='💡 기타 쉬운 모양 추천: '+(tips.length?tips.slice(0,4).join(' · '):'쉬운 오픈 코드 모양이 없어요 (바레 코드 필요)');
   if(S.inst||S.capo)html+='<br>지금 화면은 <b>'+kname(S.kIdx+shiftNow(),flatsFor(shiftNow()))+q+'</b> 기준 코드예요';
   $('#keyTip').innerHTML=html;
+  const ins={0:'소리 그대로',2:'Bb 악기',9:'Eb 악기',7:'F 악기'}[S.inst]||'소리 그대로';
+  $('#keyMoreSum').textContent=(S.capo?'카포 '+S.capo:'카포 없음')+' · '+ins;
   // 키 선택 스크롤: 원래 키 기준 -6 ~ +6 반음
   const strip=$('#keyStrip'); strip.innerHTML='';
   for(let o=-6;o<=6;o++){
@@ -2493,7 +2514,12 @@ async function detectChords(page){
   const im=P.im, k=im.naturalWidth<1400?1400/im.naturalWidth:Math.min(1,2400/im.naturalWidth);
   return ocrChords(ocrCanvas(Math.round(im.naturalWidth*k),Math.round(im.naturalHeight*k),(x,w,h)=>x.drawImage(im,0,0,w,h)));
 }
-function setDetect(t){const e=$('#detectInfo');if(e)e.textContent=t}
+function setDetect(t){
+  const e=$('#detectInfo'); if(!e)return; e.textContent=t;
+  const busy=/중이에요|변경중|내려받/.test(t)&&!/찾았|찾지/.test(t), pm=t.match(/(\d+)%/);
+  e.className='keys dstat'+(busy?' busy':/주황색|찾지 못/.test(t)?' warn':/찾았/.test(t)?' ok':'')+(busy&&pm?' hasp':'');
+  if(busy&&pm)e.style.setProperty('--p',pm[1]+'%'); else e.style.removeProperty('--p');
+}
 function autoKey(chords){
   if(S.fileKey[keyId()]||!chords.length)return;
   const k=guessKey(chords.map(c=>c.t)); if(!k)return;
