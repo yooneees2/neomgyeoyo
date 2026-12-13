@@ -3400,11 +3400,17 @@ async function bkEnsure(){ // 확대할 때 처음 한 번: 이 악보의 MusicX
     const tk=new verovio.toolkit(); tk.setOptions(bkOpts(2100,2970,BK_BASE,60)); if(!(await vrvLoad(tk,x)))throw new Error('load');
     if(id!==S.docId)return false; BK.pm=[]; band.meas.forEach(m=>{if(!BK.pm[m.u])BK.pm[m.u]=m}); // PDF에서 마디가 몇 쪽에 있는지 (문서 순서 번호 u)
     let tm=tk.renderToTimemap({includeMeasures:true}); if(typeof tm==='string')tm=JSON.parse(tm);
-    BK.mids=[...new Set(tm.filter(e=>e.measureOn).map(e=>e.measureOn))]; /* 문서 순서(반복해도 한 번씩) */ BK.tk=tk; BK.id=id; BK.sig=''; BK.rects={}; BK.shown=0;
+    BK.mids=bkMeasIds(tk,tm); BK.tk=tk; BK.id=id; BK.sig=''; BK.rects={}; BK.shown=0;
     if((S.zoom||1)>1.001||bkDemo()){bkEnter(); render()}
     return true;
   }catch(e){console.warn('책 모양 준비 실패',e); return false}
   finally{if(BK.busy===id)BK.busy=''}
+}
+function bkMeasIds(tk,tm){ // 악보에 적힌 순서대로 마디 id (반복·1/2번 괄호와 상관없이 그려진 마디를 그대로 읽어요)
+  const out=[], seen=new Set();
+  try{const n=tk.getPageCount(); for(let p=1;p<=n;p++){const d=document.createElement('div'); d.innerHTML=tk.renderToSVG(p); d.querySelectorAll('g.measure').forEach(g=>{if(g.id&&!seen.has(g.id)){seen.add(g.id);out.push(g.id)}})}}catch(e){console.warn('마디 목록 읽기 실패',e)}
+  if(out.length)return out;
+  return [...new Set(tm.filter(e=>e.measureOn).map(e=>e.measureOn))];
 }
 function bkMeasOfPdfPage(pg){const i=BK.pm?BK.pm.findIndex(m=>m&&m.p===pg):-1; return i>=0?i:0} // PDF 쪽의 첫 마디 번호
 function bkEnter(){ // PDF 쪽 → 책 쪽: 보던 쪽의 첫 마디가 있는 쪽으로
@@ -3429,7 +3435,7 @@ function bkLayout(){
   const z=Math.min(Math.max(S.zoom,1),3.5), asp=Math.min(1.2,Math.max(.6,(maxW/per)/maxH)), pw=Math.round(2100/z), ph=Math.round(pw/asp), mg=Math.max(20,Math.round(60/z)), scale=BK_BASE, sig=[pw,ph,mg].join();
   if(BK.sig!==sig){
     tk.setOptions(bkOpts(pw,ph,scale,mg)); tk.redoLayout(); BK.sig=sig; BK.pages=Math.max(1,tk.getPageCount());
-    const pg=tk.getPageWithElement(BK.mids[BK.anchor]); S.page=pg>0?pg:1; // 보던 마디가 있는 쪽으로
+    const pg=BK.mids.length?tk.getPageWithElement(BK.mids[BK.anchor]||BK.mids[0]):1; S.page=pg>0?pg:1; // 보던 마디가 있는 쪽으로
   }
   if(BK.pages<2)per=1; BK.per=per; BK.asp=asp;
   let L=Math.max(1,Math.min(BK.pages,S.page)); if(per>1&&L%2===0)L--; S.page=L;
@@ -3569,7 +3575,7 @@ const BAND={snd:store.get('nm-band-snd','all'),early:store.get('nm-band-early',t
     this.on=true; this.a0=at; this.t0=now+lead; this.ni=d.notes.findIndex(n=>n.t>=at); if(this.ni<0)this.ni=d.notes.length;
     if(!d.beatGrid){const g=[]; d.meas.forEach((m,i)=>{const e=i+1<d.meas.length?d.meas[i+1].t:d.end; for(let k=0,t=m.t;t<e-20&&k<16;k++,t+=d.beatMs)g.push({t,a:k===0})}); d.beatGrid=g} // 마디마다 박 위치 (못갖춘마디·반복도 마디 시작에 맞춰요)
     this.bi=d.beatGrid.findIndex(b=>b.t>=at); if(this.bi<0)this.bi=d.beatGrid.length; this.hold=null;
-    let si=0; while(si+1<d.meas.length&&d.meas[si+1].t<=at)si++; this.sRow=this.view(si); // 시작한 줄
+    let si=0; while(si+1<d.meas.length&&d.meas[si+1].t<=at)si++; try{this.sRow=this.view(si)}catch(e){this.sRow=null} // 시작한 줄
     this.timer=setInterval(()=>this.sched(),25); this.sched(); cancelAnimationFrame(this.raf); this.mi=-1; this.tick(); this.ui();
   },
   sched(){
@@ -3586,13 +3592,13 @@ const BAND={snd:store.get('nm-band-snd','all'),early:store.get('nm-band-early',t
     if(t>=d.end+300){this.stop(); this.at=0; this.done=true; toast('끝까지 쳤어요! 처음부터 다시 하려면 ▶를 눌러요',3000); return}
     const tt=Math.max(t,this.a0); // 3·2·1 세는 동안엔 고른 마디에 불이 들어와 있게
     let i=this.mi<0?0:this.mi; if(d.meas[i]&&d.meas[i].t>tt)i=0; while(i+1<d.meas.length&&d.meas[i+1].t<=tt)i++;
-    if(i!==this.mi&&tt>=d.meas[0].t-1){this.mi=i; this.turnFor(i); this.paint(true)}
+    if(i!==this.mi&&tt>=d.meas[0].t-1){this.mi=i; try{this.turnFor(i)}catch(e){console.warn('쪽 넘기기 오류',e)} try{this.paint(true)}catch(e){console.warn('표시 오류',e)}}
     $('#bandMeas').textContent=this.mi>=0&&d.meas[this.mi]?d.meas[this.mi].u+1:1; /* 반복해도 악보에 적힌 마디 번호로 */ $('#bandTime').textContent=fmtT(Math.max(0,t)/1000/this.speed); $('#bandProg').style.width=Math.min(100,t/d.end*100)+'%';
   },
   view(i){ // 마디 i가 보이는 쪽(책 모양이면 펼친 첫 쪽)과, 그 쪽의 마지막 줄인지
     const d=this.data, m=d&&d.meas[i]; if(!m)return null;
     if(bookOn()){
-      const pg=BK.tk.getPageWithElement(BK.mids[m.u]); if(!(pg>0))return null; const L=BK.per>1&&pg%2===0?pg-1:pg, r=BK.rects[m.u]; let last=false;
+      if(!BK.mids[m.u])return null; const pg=BK.tk.getPageWithElement(BK.mids[m.u]); if(!(pg>0))return null; const L=BK.per>1&&pg%2===0?pg-1:pg, r=BK.rects[m.u]; let last=false;
       if(r){const side=o=>BK.per>1&&o.x>=0.5, ys=Object.values(BK.rects).filter(o=>side(o)===side(r)).map(o=>o.y); last=(BK.per<2||side(r)||L+1>BK.pages)&&r.y>=Math.max(...ys)-0.02} // 펼침이면 오른쪽 쪽의 마지막 줄만
       return {pg:L,last,row:r?(BK.per>1&&r.x>=0.5?'R':'L')+Math.round(r.y*50):''};
     }
