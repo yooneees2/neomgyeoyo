@@ -3504,7 +3504,11 @@ const BAND={snd:store.get('nm-band-snd','all'),early:store.get('nm-band-early',t
     try{await osLoad()}catch(e){return null} const n=(S.docName||'').trim(); return OS.items.find(x=>osName(x)===n)||null;
   },
   async build(x){
-    if(OS.band&&OS.band[x.path])return OS.band[x.path]; OS.band=OS.band||{};
+    if(OS.band&&OS.band[x.path])return OS.band[x.path]; OS.band=OS.band||{}; OS.bandP=OS.bandP||{};
+    if(OS.bandP[x.path])return OS.bandP[x.path]; // 같은 악보를 동시에 두 번 만들지 않아요
+    return OS.bandP[x.path]=this.build2(x).finally(()=>{delete OS.bandP[x.path]});
+  },
+  async build2(x){
     const tk=await osVrv(); if(!(await vrvLoad(tk,x)))throw new Error('load'); const n=tk.getPageCount();
     const tm=tk.renderToTimemap({includeMeasures:true});
     // 같은 설정으로 그린 SVG를 화면 밖에 잠깐 놓고 마디 위치·줄(파트)을 재요
@@ -3513,8 +3517,10 @@ const BAND={snd:store.get('nm-band-snd','all'),early:store.get('nm-band-early',t
     const where={}, meas=[], notes=[]; let U=0;
     try{
       pages.forEach((sv,pi)=>{const R=sv.getBoundingClientRect(); sv.querySelectorAll('g.measure').forEach(g=>{const r=g.getBoundingClientRect(); where[g.id]={u:U++,p:pi+1,x:(r.left-R.left)/R.width,y:(r.top-R.top)/R.height,w:r.width/R.width,h:r.height/R.height}})});
-      const staffOf=id=>{const e=box.querySelector('[id="'+id+'"]'), st=e&&e.closest('g.staff'); if(!st)return 1; return [...st.parentNode.children].filter(c=>c.classList&&c.classList.contains('staff')).indexOf(st)+1};
-      const measOf=id=>{const e=box.querySelector('[id="'+id+'"]'), g=e&&e.closest('g.measure'); return g?g.id:''};
+      // 음마다 DOM을 뒤지면 오래 걸려서, 한 번에 훑어 '어느 마디·어느 줄(파트)'인지 표로 만들어 둬요
+      const info=new Map(), stIdx=new Map();
+      box.querySelectorAll('g.note').forEach(e=>{const st=e.closest('g.staff'), g=e.closest('g.measure'); let k=1; if(st){k=stIdx.get(st); if(!k){k=[...st.parentNode.children].filter(c=>c.classList&&c.classList.contains('staff')).indexOf(st)+1; stIdx.set(st,k)}} info.set(e.id,{s:k,m:g?g.id:''})});
+      const staffOf=id=>(info.get(id)||{s:1}).s, measOf=id=>(info.get(id)||{m:''}).m;
       let cur='';
       tm.forEach(ev=>{ // 시간은 타임맵의 tstamp 기준 (반복·1·2번 괄호가 있어도 소리와 표시가 같은 시계를 써요)
         if(ev.measureOn&&where[ev.measureOn]){meas.push({t:ev.tstamp,...where[ev.measureOn]}); cur=ev.measureOn}
