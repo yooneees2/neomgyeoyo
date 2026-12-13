@@ -53,6 +53,9 @@ main{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start
 .sideX{position:absolute;right:38px;top:20px;z-index:2;width:30px;height:30px;border-radius:50%;border:0;background:var(--g1);color:#555;font-size:16px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer}
 .sideX:hover{background:var(--line)}
 .side>.card{position:relative}
+#navTip{position:fixed;z-index:200;pointer-events:none;max-width:240px;background:var(--ink);color:#fff;font-size:13px;line-height:1.4;padding:8px 12px;border-radius:10px;box-shadow:0 6px 20px rgba(0,0,0,.25);opacity:0;transform:translateY(-4px);transition:opacity .12s,transform .12s}
+#navTip.on{opacity:1;transform:none}
+#navTip b{display:block;font-size:13px}#navTip span{display:block;opacity:.8;font-size:12px;margin-top:1px}
 #tools{position:relative;z-index:31;display:flex;flex-direction:row;gap:2px;background:#fff;border-radius:999px;padding:8px}
 #tools .tl{position:relative;height:44px;border:0;background:transparent;border-radius:999px;padding:0 16px 0 12px;display:flex;flex-direction:row;align-items:center;gap:6px;white-space:nowrap;color:#555;font:inherit;font-size:14px;font-weight:600;cursor:pointer;transition:background .2s,color .2s,transform .1s}
 #tools .tl svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
@@ -3990,6 +3993,26 @@ window.__homeReady=true;
 function homeShown(){hRender(); idxRun(); if(store.get('nm-ai','')&&!AI.on&&!AI.loading&&!AI.err)aiEnable()}
 
 if($('#landing').style.display!=='none')homeShown();
+
+/* ---------- 상단 메뉴 마우스 올리면 설명 말풍선 (마우스를 떼면 사라져요) ---------- */
+(()=>{
+  const TIP={hnLogo:['처음으로','홈 화면으로 가요'],tabHome:['홈','곡 이름·가사로 악보를 찾아요'],tabTurn:['악보','지금 연 악보를 보고 넘겨요'],tabLib:['악보함','내가 저장한 악보 모아보기'],tabRec:['녹음함','내 연주 녹음 모아보기'],tabIntro:['소개','넘겨요! 사용법 소개'],
+    toolBand:['연주','반주에 맞춰 악보가 따라가요'],toolKey:['키','키(조)를 바꿔서 악보에 보여줘요'],toolMet:['메트로놈','박자에 맞춰 소리·불빛으로 알려줘요'],toolRec:['녹음','연습을 녹음하고 다시 들어요'],toolTurn:['넘기는 법','음성·버튼·방향키로 넘기는 방법']};
+  if(!matchMedia('(hover:hover)').matches)return;
+  const tip=document.createElement('div'); tip.id='navTip'; tip.setAttribute('role','tooltip'); document.body.appendChild(tip);
+  let cur=null;
+  const show=el=>{const t=TIP[el.id]; if(!t)return; cur=el; tip.innerHTML='<b></b><span></span>'; tip.firstChild.textContent=t[0]; tip.lastChild.textContent=t[1];
+    const r=el.getBoundingClientRect(), tw=tip.offsetWidth, th=tip.offsetHeight;
+    let x=r.left+r.width/2-tw/2; x=Math.max(8,Math.min(innerWidth-tw-8,x));
+    const below=r.bottom+th+14<innerHeight||r.top<th+14; tip.style.left=x+'px'; tip.style.top=(below?r.bottom+10:r.top-th-10)+'px'; tip.classList.add('on')};
+  const hide=()=>{cur=null;tip.classList.remove('on')};
+  document.querySelectorAll('header .hnav button,#tools .tl').forEach(el=>{
+    if(!TIP[el.id])return; el.addEventListener('mouseenter',()=>show(el)); el.addEventListener('mouseleave',hide);
+    el.addEventListener('focus',()=>{if(el.matches(':focus-visible'))show(el)}); el.addEventListener('blur',hide);
+    el.addEventListener('mousedown',hide);
+  });
+  addEventListener('scroll',hide,true); addEventListener('blur',hide);
+})();
 </script>
 </body>
 </html>
