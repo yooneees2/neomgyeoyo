@@ -139,7 +139,7 @@ body.fs #dock{position:fixed;left:0;right:0;bottom:14px;margin:0;z-index:30;poin
 @keyframes pulse{50%{transform:scale(1.08)}}
 .mascot.turn svg{animation:flip .5s}
 @keyframes flip{40%{transform:rotate(-10deg) scale(1.08)}}
-.bubble{position:absolute;right:18px;top:64px;z-index:7;max-width:70%;background:var(--red);color:#fff;border-radius:999px;padding:9px 22px;display:none;font-family:var(--disp);font-size:22px;box-shadow:0 8px 20px rgba(229,50,45,.3)}
+.bubble{position:fixed;left:auto;top:0;z-index:60;width:max-content;max-width:70vw;background:var(--red);color:#fff;border-radius:999px;padding:9px 22px;display:none;font-family:var(--disp);font-size:22px;box-shadow:0 8px 20px rgba(229,50,45,.3)}
 #listenPill{display:none;align-items:center;gap:9px;background:var(--red);color:#fff;border-radius:999px;padding:8px 16px 8px 14px;font-weight:700;font-size:14px}
 #listenPill i{display:flex;gap:3px;align-items:center;height:18px}
 #listenPill i b{display:block;width:3.5px;height:100%;background:#fff;border-radius:2px;animation:bar 1s ease-in-out infinite}
@@ -708,7 +708,7 @@ input.rentitle{font:inherit;font-family:var(--disp);font-size:inherit;border:0;b
 @media (max-width:900px){main #stage{height:calc(100dvh - 292px);min-height:320px}}
 @media (max-width:520px){
  #stage #playSeg{top:10px;left:10px} #stage #playSeg button{padding:6px 11px;font-size:13px}
- #stage .bubble{right:10px;top:54px;font-size:18px;padding:7px 16px} #stage #newScore,#stage #saveLib{top:10px;font-size:13px;padding:7px 12px} #stage #newScore{right:10px}
+ .bubble{font-size:18px;padding:7px 16px} #stage #newScore,#stage #saveLib{top:10px;font-size:13px;padding:7px 12px} #stage #newScore{right:10px}
  #stage #saveLib{right:98px;font-size:0} #stage #saveLib::after{content:'저장';font-size:13px}
 }
 </style>
@@ -1167,8 +1167,19 @@ function toast(msg,ms=2600){
   clearTimeout(toast._t); toast._t=setTimeout(()=>t.classList.remove('show'),ms);
 }
 let bubbleT;
+function placeBubble(b){ // 전체 화면 버튼 오른쪽 여백에 띄우고, 자리가 모자라면 악보 화면 오른쪽 위(버튼 아래)에 띄워요
+  const f=$('#fsBtn'), st=$('#stage'); b.style.maxWidth=''; b.style.fontSize=''; b.style.padding=''; b.style.borderRadius=''; b.style.left=b.style.right=b.style.top='';
+  const fr=f&&f.getBoundingClientRect(), room=fr&&fr.width?innerWidth-fr.right-24:0;
+  if(room>=80){ // 여백이 넓은 화면
+    b.style.fontSize=room>=200?'16px':'14px'; b.style.padding='7px 12px'; b.style.borderRadius='18px'; b.style.maxWidth=room+'px';
+    b.style.left=(fr.right+12)+'px'; b.style.top=Math.max(8,fr.top+(fr.height-b.offsetHeight)/2)+'px'; return;
+  }
+  let sr=st?st.getBoundingClientRect():null; if(!sr||!sr.width)sr={top:0,right:innerWidth};
+  b.style.right=Math.max(8,innerWidth-sr.right+18)+'px'; b.style.top=Math.max(8,sr.top+64)+'px';
+}
 function bubble(txt){
-  const b=$('#bubble'); b.textContent=txt; b.style.display='block';
+  const b=$('#bubble'); if(b.parentNode!==document.body)document.body.appendChild(b);
+  b.textContent=txt; b.style.display='block'; placeBubble(b);
   clearTimeout(bubbleT); bubbleT=setTimeout(()=>b.style.display='none',2200);
 }
 
