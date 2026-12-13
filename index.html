@@ -240,22 +240,43 @@ header .hnav{animation:hin .5s var(--ease) backwards}
 body{transition:background-color .5s ease}
 body.home{background:var(--hbg)}
 #landing{position:relative}
-#intro{max-width:860px;margin:0 auto;word-break:keep-all;padding:clamp(24px,7vh,80px) 4px 64px}
+#intro{max-width:1120px;margin:0 auto;word-break:keep-all;padding:clamp(24px,6vh,64px) 8px 64px}
 #intro .ihero{text-align:center}
-#intro h2{font-family:var(--disp);font-weight:400;font-size:clamp(56px,10vw,112px);line-height:1;letter-spacing:-.04em;margin:0 0 20px}
-#intro .ilead{font-size:clamp(16px,2vw,19px);line-height:1.7;margin:0 auto 26px;max-width:32em;text-wrap:balance}
+#intro h2{font-family:var(--disp);font-weight:400;font-size:clamp(56px,10vw,112px);line-height:1;letter-spacing:-.04em;margin:0 0 18px}
+#intro .ilead{font-size:clamp(17px,2.1vw,21px);line-height:1.6;margin:0 auto 26px;text-wrap:balance}
 #intro .iacts{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
-#intro .iflow{list-style:none;margin:clamp(40px,8vh,72px) 0 0;padding:0}
-#intro .iflow li{display:grid;grid-template-columns:64px 1fr;gap:12px;padding:22px 0;border-top:1px solid var(--line2)}
-#intro .inum{font-family:var(--disp);font-size:34px;line-height:1;color:var(--red)}
-#intro .iflow h3{font-size:18px;margin:2px 0 6px}
-#intro .iflow p{margin:0;line-height:1.75;color:var(--g4);max-width:40em}#intro .iflow p b{color:var(--ink)}
-#intro .iteam{margin-top:28px;padding-top:24px;border-top:1px solid var(--line2)}
+/* 제품 화면: 큰 화면 + 휴대폰 (실제 캡처) */
+#intro .ishow{margin:clamp(36px,7vh,64px) 0 0}#intro .istage{position:relative;padding:0 7% 0 0}
+#intro .iwin{border-radius:12px;overflow:hidden;background:#fff;box-shadow:0 30px 70px rgba(0,0,0,.14),0 0 0 1px var(--line2)}
+#intro .ivoice{position:relative}
+#intro .ivoice img{display:block;width:100%;height:auto;animation:ivA 7.5s infinite}
+#intro .ivoice img+img{position:absolute;inset:0;opacity:0}
+#intro .ivoice img:nth-child(2){animation-name:ivB}#intro .ivoice img:nth-child(3){animation-name:ivC}
+@keyframes ivA{0%,34%{opacity:1}38%,96%{opacity:0}100%{opacity:1}}
+@keyframes ivB{0%,34%{opacity:0}38%,60%{opacity:1}64%,100%{opacity:0}}
+@keyframes ivC{0%,60%{opacity:0}64%,96%{opacity:1}100%{opacity:0}}
+#intro .iphone{position:absolute;right:0;bottom:-8%;width:19%;border:7px solid #121212;border-radius:28px;overflow:hidden;background:#121212;box-shadow:0 24px 50px rgba(0,0,0,.22)}
+#intro .iphone img{display:block;width:100%;height:auto;border-radius:20px}
+#intro figcaption{margin-top:clamp(28px,6vw,64px);font-size:14px;color:var(--g4);text-align:center}
+#intro .isay{list-style:none;margin:18px auto 0;padding:0;display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+#intro .isay li{background:#fff;border:1px solid var(--line);border-radius:999px;padding:7px 14px;font-size:14px;color:var(--g4)}
+#intro .isay b{color:var(--ink);margin-right:6px}
+/* 기능: 실제 화면 + 짧은 설명, 좌우 번갈아 */
+#intro .irows{margin-top:clamp(56px,10vh,96px);display:flex;flex-direction:column;gap:clamp(48px,8vh,80px)}
+#intro .irow{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);gap:clamp(24px,4vw,56px);align-items:center}
+#intro .irow:nth-child(even){grid-template-columns:minmax(0,1fr) minmax(0,1.45fr)}#intro .irow:nth-child(even) img{order:2}
+#intro .irow img{display:block;width:100%;height:auto;border-radius:12px;box-shadow:0 18px 44px rgba(0,0,0,.1),0 0 0 1px var(--line2)}
+#intro .irow h3{font-size:clamp(21px,2.4vw,26px);line-height:1.35;margin:0 0 10px;letter-spacing:-.01em}
+#intro .irow p{margin:0;line-height:1.75;color:var(--g4)}
+#intro .irow small{display:block;margin-top:14px;font-size:13px;color:var(--soft)}
+#intro .iteam{margin-top:clamp(56px,10vh,96px);padding-top:24px;border-top:1px solid var(--line2)}
 #intro .iteam h3{font-size:18px;margin:0 0 12px}
 #intro dl{margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 28px}
 #intro dl div{display:flex;gap:12px}#intro dt{font-weight:700;flex:none;width:3.6em}#intro dd{margin:0;color:var(--g4)}
 #intro .ifoot{margin:36px 0 0;font-size:13px;color:var(--g4);text-align:center}
-@media (max-width:600px){#intro .iflow li{grid-template-columns:40px 1fr}#intro .inum{font-size:26px}#intro dl{grid-template-columns:1fr}}
+@media (max-width:760px){#intro .irow,#intro .irow:nth-child(even){grid-template-columns:1fr}#intro .irow:nth-child(even) img{order:0}#intro .istage{padding-right:12%}#intro .iphone{width:27%;border-width:5px;border-radius:18px}#intro .iphone img{border-radius:13px}}
+@media (max-width:600px){#intro dl{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){#intro .ivoice img{animation:none}#intro .ivoice img:nth-child(2){opacity:1}}
 .hnav{position:relative;z-index:3;display:flex;align-items:center;gap:6px;background:#fff;border-radius:999px;padding:8px 24px 8px 8px}
 .hnav .hlogo{width:44px;height:44px;border-radius:50%;background:var(--red);border:0;padding:0;display:flex;align-items:center;justify-content:center;margin-right:10px;flex:none}
 .hnav .hlogo svg{width:30px;height:30px;display:block}
@@ -726,16 +747,43 @@ input.rentitle{font:inherit;font-family:var(--disp);font-size:inherit;border:0;b
 <section id="intro" style="display:none" aria-labelledby="introTitle">
   <div class="ihero">
     <h2 id="introTitle">넘겨요!</h2>
-    <p class="ilead">연주자를 위한 음성 인터랙션 기반 악보 뷰어예요.<br>악기를 연주하느라 양손이 바쁠 때, 말 한마디나 박자만으로 악보가 넘어가요.</p>
-    <div class="iacts"><button type="button" class="btn pink" id="introGo">악보 찾으러 가기</button><button type="button" class="btn" id="introDemo">「마왕」으로 연주모드 보기</button></div>
+    <p class="ilead">악기를 연주하느라 양손이 바쁠 때,<br>"넘겨" 한마디로 악보가 넘어가요.</p>
+    <div class="iacts"><button type="button" class="btn pink" id="introDemo">「캐논」으로 연주모드 보기</button><button type="button" class="btn" id="introGo">악보 찾으러 가기</button></div>
   </div>
-  <ol class="iflow">
-    <li><span class="inum">1</span><div><h3>찾기</h3><p>곡 이름이나 가사로 내 악보함과 저작권이 풀린 공개 악보를 함께 찾아요. 다른 악보는 사진·PDF를 붙여넣거나 끌어다 놓으면 돼요.</p></div></li>
-    <li><span class="inum">2</span><div><h3>모드 고르기</h3><p><b>학습모드</b>는 내 속도로 연습하다가 다 쳤으면 "넘겨!" 하고, <b>연주모드</b>는 박자에 맞춰 처음부터 끝까지 멈추지 않고 완주해요.</p></div></li>
-    <li><span class="inum">3</span><div><h3>넘기기</h3><p>"넘겨", "이전", "처음으로"라고 말하면 넘어가요. 비슷하게 들린 말도 알아듣고, 어떻게 알아들었는지 보여 줘요. 연주모드에선 지금 칠 마디에 불이 들어오고, 쪽의 마지막 줄에서 다음 쪽을 미리 보여 줘요.</p></div></li>
-    <li><span class="inum">4</span><div><h3>연습하기</h3><p>코드를 인식해 원하는 키로 바꾸고 PDF로 저장해요. 메트로놈은 곡마다 빠르기를 기억하고 목표 빠르기까지 조금씩 올려 줘요. 연습한 연주는 녹음해서 다시 듣고 구간마다 메모해요.</p></div></li>
-    <li><span class="inum">5</span><div><h3>보관하기</h3><p>악보를 폴더별로 모으고, 여러 악보를 순서대로 이어 보고, 마지막으로 본 쪽을 기억해요.</p></div></li>
-  </ol>
+
+  <figure class="ishow"><div class="istage">
+    <div class="iwin"><div class="ivoice">
+      <img src="intro/voice1.webp" width="2160" height="1350" alt="학습모드에서 음성 듣기를 켠 악보 화면, 1쪽">
+      <img src="intro/voice1b.webp" width="2160" height="1350" alt="&quot;넘겨&quot;라고 말하자 왼쪽 위에 들은 말이 떠요">
+      <img src="intro/voice2.webp" width="2160" height="1350" alt="다음 쪽으로 넘어간 악보 화면, 2쪽">
+    </div></div>
+    <div class="iphone"><img src="intro/mobile.webp" width="780" height="1688" alt="휴대폰에서 연주모드로 지금 칠 마디에 불이 들어온 화면" loading="lazy"></div>
+    </div><figcaption>실제 화면이에요. "넘겨"라고 말하면 다음 쪽으로 넘어가요</figcaption>
+  </figure>
+
+  <ul class="isay" aria-label="말로 하는 명령">
+    <li><b>"넘겨"</b>다음 쪽</li><li><b>"이전"</b>앞 쪽</li><li><b>"처음으로"</b>첫 쪽</li><li><b>"녹음"</b>녹음 시작·끝</li>
+  </ul>
+
+  <div class="irows">
+    <section class="irow">
+      <img src="intro/band.webp" width="2136" height="1080" alt="연주모드: 캐논 악보 두 쪽을 펼치고 3번째 마디에 불이 들어온 화면" loading="lazy">
+      <div><h3>박자에 맞춰 멈추지 않고 쭉</h3><p>연주모드에선 지금 칠 마디에 불이 들어오고, 쪽의 마지막 줄에서 다음 쪽을 미리 보여 줘요. 반주는 빠르기·키에 맞춰 같이 나와요.</p><small>연주모드 · 음성 넘기기 — 김수민</small></div>
+    </section>
+    <section class="irow">
+      <img src="intro/search.webp" width="1410" height="840" alt="&quot;캐논&quot;을 검색해 내 악보함과 공개 피아노 악보가 함께 나온 화면" loading="lazy">
+      <div><h3>곡 이름 하나로 찾고, 모아 두기</h3><p>내 악보함과 저작권이 풀린 공개 악보를 함께 찾아요. 사진·PDF는 붙여넣거나 끌어다 놓고, 폴더별로 모아 순서대로 이어 봐요.</p><small>악보함 · 악보 화면 — 정지원</small></div>
+    </section>
+    <section class="irow">
+      <img src="intro/key.webp" width="1770" height="1080" alt="키 바꾸기: 원래 C에서 D로 바꾸자 악보의 코드가 D·A·Bm·G로 바뀐 화면" loading="lazy">
+      <div><h3>코드를 읽어 원하는 키로</h3><p>악보의 코드를 찾아 키를 바꾸고, 잘못 읽은 코드는 눌러서 고쳐요. 바뀐 악보는 PDF로 저장해요.</p><small>키 변경 · PDF 저장 — 김현윤</small></div>
+    </section>
+    <section class="irow">
+      <img src="intro/met.webp" width="1455" height="930" alt="메트로놈: 악보에서 4박·100 BPM을 읽어 추천한 화면" loading="lazy">
+      <div><h3>악보에 맞춘 메트로놈과 녹음</h3><p>악보에 적힌 박자와 빠르기를 읽어 메트로놈을 맞춰 줘요. 연습한 연주는 녹음해서 다시 듣고 저장해요.</p><small>메트로놈 · 연습 녹음 — 여선영</small></div>
+    </section>
+  </div>
+
   <div class="iteam">
     <h3>팀 아자스</h3>
     <dl>
@@ -825,6 +873,8 @@ input.rentitle{font:inherit;font-family:var(--disp);font-size:inherit;border:0;b
       <h3>넘기는 방법</h3>
       <div class="opt"><div>음성으로 "넘겨!"<small id="voiceHint">끄는 중이에요</small><button type="button" class="btn sm" id="voiceMode" style="margin-top:8px">안 될 때: 기기에서 직접 듣기</button><div class="vStat"><span>알아듣고 넘긴 횟수 <b id="vStatN">0</b>번<br>비슷하게 들린 말 보정 <b id="vStatFix">0</b>번</span><button type="button" class="btn sm" id="vStatReset">0으로</button></div></div>
         <label class="sw"><input type="checkbox" id="tgVoice"><span></span></label></div>
+      <div class="opt"><div>노래할 때: "넘겨"·"이전"만 듣기<small>가사에 나오는 다음·처음·돌아가·넘어에는 넘어가지 않아요</small></div>
+        <label class="sw"><input type="checkbox" id="tgStrict" aria-label="넘겨와 이전만 듣기"><span></span></label></div>
       <div class="opt"><div>윙크로 넘기기 <span class="tag">준비 중 </span><small>입을 쓰는 악기용 (다음 버전)</small></div>
         <label class="sw"><input type="checkbox" id="tgWink" disabled><span></span></label></div>
       <div class="opt"><div>키보드 · 화면 탭<small>항상 켜져 있어요</small></div><span class="tag">기본</span></div>
@@ -1374,6 +1424,7 @@ function handleSpeech(t,final){
     return false;
   }
   const now=Date.now(); if(now-lastCmd<1200)return false;
+  if(V.strict){const c=cmdList(t); if(c.length){runCmd(c[0],t);return true} return false}
   if(/처음|첫장|첫페이지/.test(s)){lastCmd=now;go(1);return true} // "처음으로 돌아가"가 '돌아가'보다 먼저 잡혀야 해요
   if(/뒤로|이전|전페이지|돌아가/.test(s)){lastCmd=now;go(S.page-1);return true}
   const exact=/넘겨|다음/.test(s), near=!exact&&(/넘어|넘기|넘길|넘김|넘겼|넘게|남겨|냄겨|넘거/.test(s)||fuzzyNext(t));
@@ -1383,10 +1434,11 @@ function handleSpeech(t,final){
 // 한 문장 안의 쪽 넘기기 명령을 순서대로 뽑아요. 연주 소리가 계속 나면 크롬이 문장을 안 끊어서 "넘겨 … 넘겨"가 한 문장으로 와요
 // 긴 표현을 먼저 잡아서 "이전 페이지로 돌아가", "다음 장으로 넘겨"처럼 단어가 둘이어도 한 번으로 세요
 const CMD_RE=/(?:처음|첫장|첫페이지|맨앞)(?:페이지|장|쪽)?(?:으로|로)?(?:돌아가|가)?|(?:뒤로|이전|전페이지|앞페이지|앞장)(?:페이지|장|쪽)?(?:으로|로)?(?:돌아가|가|넘겨)?|돌아가|(?:다음)(?:페이지|장|쪽)?(?:으로|로)?(?:넘겨|넘어가|넘어|넘기|가)?|넘겨|넘어가?|넘기|넘길|넘김|넘겼|넘게|남겨|냄겨|넘거/g;
+const STRICT_RE=/이전|넘겨|남겨|냄겨|넘거|넘게/g; // 노래할 때: 가사에 흔한 다음·처음·돌아가·넘어는 빼요
 function cmdList(t){
-  const s=(t||'').replace(/\s+/g,'').replace(/녹음/g,' ');
-  const out=(s.match(CMD_RE)||[]).map(m=>/^(처음|첫|맨앞)/.test(m)?{k:'first'}:/^(뒤로|이전|전페이지|앞페이지|앞장|돌아가)/.test(m)?{k:'prev'}:{k:'next',near:!/넘겨|다음/.test(m)});
-  if(!out.length)(t||'').split(/\s+/).forEach(w=>{if(w&&!/녹음/.test(w)&&fuzzyNext(w))out.push({k:'next',near:true})}); // 남겨·넘겨요 같은 비슷한 소리
+  const strict=V.strict, s=(t||'').replace(/\s+/g,'').replace(/녹음/g,' ');
+  const out=(s.match(strict?STRICT_RE:CMD_RE)||[]).map(m=>/^(처음|첫|맨앞)/.test(m)?{k:'first'}:/^(뒤로|이전|전페이지|앞페이지|앞장|돌아가)/.test(m)?{k:'prev'}:{k:'next',near:!/넘겨|다음/.test(m)});
+  if(!out.length)(t||'').split(/\s+/).forEach(w=>{if(w&&!/녹음/.test(w)&&fuzzyNext(w,strict))out.push({k:'next',near:true})}); // 남겨·넘겨요 같은 비슷한 소리
   return out;
 }
 function runCmd(c,t){
@@ -1401,8 +1453,8 @@ function vCount(fixed,heard){VC.n++; if(fixed)VC.fix++; const e=$d('#vStatN'); i
 const jamo=t=>t.replace(/[^가-힣]/g,'').normalize('NFD');
 function lev(a,b){const d=[...Array(b.length+1).keys()];for(let i=1;i<=a.length;i++){let p=d[0];d[0]=i;for(let j=1;j<=b.length;j++){const t=d[j];d[j]=Math.min(d[j]+1,d[j-1]+1,p+(a[i-1]===b[j-1]?0:1));p=t}}return d[b.length]}
 const NEXT_J=['넘겨','다음','넘어'].map(jamo);
-function fuzzyNext(raw){return raw.split(/\s+/).some(w=>{const j=jamo(w);return w.length<=4&&j.length>=4&&NEXT_J.some(t=>lev(j,t)<=1)})}
-const V={alive:false,kick:0,last:'',fails:0,mode:store.get('nm-vmode')==='local'?'local':'auto',quick:[],t0:0};
+function fuzzyNext(raw,strict){return raw.split(/\s+/).some(w=>{const j=jamo(w);return w.length<=4&&j.length>=4&&(strict?NEXT_J.slice(0,1):NEXT_J).some(t=>lev(j,t)<=1)})}
+const V={alive:false,kick:0,last:'',fails:0,mode:store.get('nm-vmode')==='local'?'local':'auto',strict:store.get('nm-vstrict')==='1',quick:[],t0:0};
 function voiceStat(){const h=$d('#voiceHint'); h.textContent=!S.voice?'끄는 중이에요':(V.mode==='local'&&LV.load?'음성 모델을 내려받는 중이에요… '+LV.pct+'% (처음 한 번만)':V.alive?(V.mode==='local'?'[기기에서 듣는 중] ':'')+'듣는 중이에요 "넘겨!"라고 해 보세요'+(V.last?' · 방금 들린 말: "'+V.last.slice(0,14)+'"':'')+(V.ev?' · '+V.ev:''):'마이크를 켜는 중이에요…'+(V.ev?' · '+V.ev:''))}
 function voiceMake(){
   if(rec){try{rec.onend=rec.onerror=rec.onresult=rec.onstart=null;rec.abort()}catch(_){}}
@@ -1536,6 +1588,7 @@ function syncVoice(){
   $$('.mascot').forEach(m=>m.classList.toggle('listening',S.voice)); syncPill();
   $d('#dockVoice').classList.toggle('on',S.voice); $d('#dockVoiceTxt').textContent=S.voice?'듣는 중':'음성 켜기';
 }
+$d('#tgStrict').checked=V.strict; $d('#tgStrict').onchange=e=>{V.strict=e.target.checked; store.set('nm-vstrict',V.strict?'1':''); toast(V.strict?'"넘겨"·"이전"만 들어요. 가사에는 넘어가지 않아요':'다음·처음·돌아가도 알아들어요',2200)};
 $d('#vStatReset').onclick=()=>{VC.n=0;VC.fix=0;$d('#vStatN').textContent=0;$d('#vStatFix').textContent=0};
 $d('#voiceMode').onclick=()=>{V.mode==='local'?voiceSwitchChrome():voiceSwitchLocal('이 기기 안에서 직접 듣는 방식으로 바꿔요. 처음 한 번 약 60MB를 내려받아요')};
 voiceModeBtn();
@@ -2556,8 +2609,8 @@ $('#tabTurn').onclick=()=>{
 $('#tabRec').onclick=()=>{if(S.tab==='rec')return;S.tab='rec';applyView();renderTakes()};
 $('#tabIntro').onclick=()=>{if(S.tab==='intro')return; S.tab='intro'; if(S.view==='chord')exitChord(); else applyView(); window.scrollTo(0,0)};
 $('#introGo').onclick=()=>$('#tabHome').click();
-$('#introDemo').onclick=async()=>{ // 발표용: 공개 악보 「마왕」을 연주모드로 바로 열어요
-  try{setPlay('band'); await osLoad(); const x=OS.items.find(i=>/Erlk/i.test(i.path||i.title)); if(!x)throw 0; osOpen(x,null); await pdDo('open'); setPlay('band')}catch(e){toast('악보를 열지 못했어요. 홈에서 「마왕」을 찾아 주세요')}
+$('#introDemo').onclick=async()=>{ // 발표용: 공개 악보 「캐논 변주곡」을 연주모드로 바로 열어요
+  try{setPlay('band'); await osLoad(); const x=OS.items.find(i=>i.path==='p/Canon_in_D.mxl'); if(!x)throw 0; osOpen(x,null); await pdDo('open'); setPlay('band')}catch(e){toast('악보를 열지 못했어요. 홈에서 「캐논」을 찾아 주세요')}
 };
 $('#textModeBtn').onclick=enterChord; $('#chordBackBtn').onclick=exitChord;
 $('#chordEditBtn').onclick=()=>{$('#chordText').value=S.chordText;$('#chordEdit').style.display='flex'};
