@@ -1129,7 +1129,7 @@ function setTool(t){ $('#keyHint').classList.remove('show'); $('#metHint').class
 function closeTool(){S.tool=null;syncTools();reconcileKey()}
 function reconcileKey(){ // 키를 바꿨거나 키 패널이 열려 있으면 '키 모드'(코드를 찾아 바꿔 그림), 아니면 일반 악보
   if(S.view==='chord'||(S.tab!=='turn'&&S.tab!=='key'))return;
-  const want=S.tool==='key'||S.kOff!==0;
+  const want=S.tool==='key'||(S.kOff!==0&&!bkAvail()); // 마디 보기가 되는 악보는 키를 바꿔도 마디 보기로 (그 키로 다시 그려요)
   if(want&&S.tab==='turn'){S.tab='key';applyView();render();updateKeyUI();syncTools()}
   else if(!want&&S.tab==='key'){S.tab='turn';applyView();render()}
 }
@@ -3542,10 +3542,12 @@ async function osVecPdf(svgs,J){ // Verovio가 그린 SVG를 픽셀로 굳히지
 /* ---------- 책처럼 쪽 나누기: 확대하면 한 쪽에 담기는 마디가 줄고 다음 쪽으로 넘어가요 ----------
    음 정보가 있는 공개 악보(MusicXML)는 Verovio로 화면 크기·확대에 맞춰 마디를 다시 나눠 그려요.
    100%에서는 지금처럼 PDF, 확대하면 책 모양(가로 화면이면 두 쪽)으로 바뀌어요. 학습: "넘겨"/버튼으로, 연주: 박자 따라 자동으로 넘어가요 */
-const BK={id:'',tk:null,busy:'',sig:'',pages:1,per:1,asp:.7,dir:1,shown:0,anchor:0,mids:[],rects:{},first:0}, BK_BASE=45;
+const BK={id:'',tk:null,busy:'',sig:'',tr:0,x:null,tuning:0,pages:1,per:1,asp:.7,dir:1,shown:0,anchor:0,mids:[],rects:{},first:0}, BK_BASE=45;
 const bkDemo=()=>!!(S.doc&&S.doc.os&&S.doc.os.demo); // 시연용: 사진 악보에 음 정보(MusicXML)를 연결한 상태
-const bookOn=()=>!!(BK.tk&&BK.id===S.docId&&S.doc&&(S.doc.type==='pdf'||bkDemo())&&S.tab!=='key'&&((S.zoom||1)>1.001||bkDemo()));
-function bkReset(){BK.pm=null;BK.id='';BK.tk=null;BK.sig='';BK.rects={};BK.mids=[];BK.shown=0;BK.anchor=0}
+const bkAvail=()=>!!(BK.tk&&BK.id===S.docId&&S.doc&&(S.doc.type==='pdf'||bkDemo())&&((S.zoom||1)>1.001||bkDemo())); // 마디 단위로 다시 그린 악보를 보여 줄 수 있는 상태
+const bookOn=()=>bkAvail()&&S.tab!=='key';
+const bkTr=sh=>sh?(sh>0?'+':'')+sh:''; // Verovio transpose 값: 반음 수 (+2, -3)
+function bkReset(){BK.pm=null;BK.id='';BK.tk=null;BK.sig='';BK.tr=0;BK.x=null;BK.rects={};BK.mids=[];BK.shown=0;BK.anchor=0}
 function bkOpts(pw,ph,scale,mg){return {pageWidth:pw,pageHeight:ph,scale,pageMarginLeft:mg,pageMarginRight:mg,pageMarginTop:mg,pageMarginBottom:mg,adjustPageHeight:false,breaks:'auto',footer:'none',header:'auto',font:'Leipzig'}}
 async function bkEnsure(){ // 확대할 때 처음 한 번: 이 악보의 MusicXML을 받아 책 모양 도구를 준비해요
   const id=S.docId; if(BK.tk&&BK.id===id)return true; if(BK.busy===id)return false; if(!S.doc||(S.doc.type!=='pdf'&&!bkDemo()))return false;
@@ -3553,11 +3555,11 @@ async function bkEnsure(){ // 확대할 때 처음 한 번: 이 악보의 MusicX
   try{
     const x=await BAND.find(); if(!x||id!==S.docId)return false;
     const band=await BAND.build(x); await osVrv();
-    const tk=new verovio.toolkit(); tk.setOptions(bkOpts(2100,2970,BK_BASE,60)); if(!(await vrvLoad(tk,x)))throw new Error('load');
+    const sh=shiftNow(), tk=new verovio.toolkit(); tk.setOptions({...bkOpts(2100,2970,BK_BASE,60),transpose:bkTr(sh)}); if(!(await vrvLoad(tk,x)))throw new Error('load');
     if(id!==S.docId)return false; BK.pm=[]; band.meas.forEach(m=>{if(!BK.pm[m.u])BK.pm[m.u]=m}); // PDF에서 마디가 몇 쪽에 있는지 (문서 순서 번호 u)
     let tm=tk.renderToTimemap({includeMeasures:true}); if(typeof tm==='string')tm=JSON.parse(tm);
-    BK.mids=bkMeasIds(tk,tm); BK.tk=tk; BK.id=id; BK.sig=''; BK.rects={}; BK.shown=0;
-    if((S.zoom||1)>1.001||bkDemo()){bkEnter(); render()}
+    BK.mids=bkMeasIds(tk,tm); BK.tk=tk; BK.id=id; BK.x=x; BK.tr=sh; BK.sig=''; BK.rects={}; BK.shown=0;
+    if((S.zoom||1)>1.001||bkDemo()){bkEnter(); render(); reconcileKey()}
     return true;
   }catch(e){console.warn('책 모양 준비 실패',e); return false}
   finally{if(BK.busy===id)BK.busy=''}
@@ -3567,6 +3569,16 @@ function bkMeasIds(tk,tm){ // 악보에 적힌 순서대로 마디 id (반복·1
   try{const n=tk.getPageCount(); for(let p=1;p<=n;p++){const d=document.createElement('div'); d.innerHTML=tk.renderToSVG(p); d.querySelectorAll('g.measure').forEach(g=>{if(g.id&&!seen.has(g.id)){seen.add(g.id);out.push(g.id)}})}}catch(e){console.warn('마디 목록 읽기 실패',e)}
   if(out.length)return out;
   return [...new Set(tm.filter(e=>e.measureOn).map(e=>e.measureOn))];
+}
+async function bkRetune(){ // 키를 바꾸면 마디 보기 악보도 그 키로 다시 그려요 (음표·코드 모두). 반주는 BAND.note가 같은 만큼 옮겨요
+  const tk=BK.tk, id=S.docId, sh=shiftNow(); if(!tk||!BK.x||BK.tr===sh||BK.tuning)return; BK.tuning=1;
+  try{
+    tk.setOptions({transpose:bkTr(sh)}); if(!(await vrvLoad(tk,BK.x)))throw new Error('load'); if(tk!==BK.tk||id!==S.docId)return;
+    let tm=tk.renderToTimemap({includeMeasures:true}); if(typeof tm==='string')tm=JSON.parse(tm);
+    BK.mids=bkMeasIds(tk,tm); BK.sig=''; BK.rects={};
+  }catch(e){console.warn('키 바꿔 그리기 실패',e)}
+  finally{BK.tuning=0; if(tk===BK.tk)BK.tr=sh} // 실패해도 같은 키로 계속 다시 시도하지 않게
+  if(tk===BK.tk&&id===S.docId){if(BK.tr!==shiftNow())bkRetune(); else if(bookOn())render()}
 }
 function bkMeasOfPdfPage(pg){const i=BK.pm?BK.pm.findIndex(m=>m&&m.p===pg):-1; return i>=0?i:0} // PDF 쪽의 첫 마디 번호
 function bkEnter(){ // PDF 쪽 → 책 쪽: 보던 쪽의 첫 마디가 있는 쪽으로
@@ -3581,6 +3593,7 @@ function bkZoom(nz,oz){ // 확대·축소를 눌렀을 때. true면 여기서 �
   if(nz>1.001&&!BK.tk&&BK.id!==S.docId)bkEnsure(); // 준비되는 동안엔 일반 확대로 보여 줘요
   S.zoom=oz; if(!will&&!had)return false;
   S.zoom=nz; if(!had&&will)bkEnter(); else if(had&&!will)bkLeave();
+  reconcileKey(); // 키를 바꾼 악보: 마디 보기가 되면 그 키로 그린 마디 보기, 아니면 키 보기
   $('#paper').classList.remove('zoomed'); updateZoomUI(); clearTimeout(zT); zT=setTimeout(render,100); return true;
 }
 function bkLayout(){
@@ -3601,6 +3614,7 @@ function bkMeasOnPage(p){ // 그 쪽의 마디 번호들
 }
 async function renderBook(tok){
   const st=$('#stage'), cv=$('#cv'), prevL=BK.shown;
+  if(BK.tr!==shiftNow()&&!BK.tuning)bkRetune();
   try{bkLayout()}catch(e){console.warn(e);toast('악보를 다시 배치하지 못했어요');return}
   const per=BK.per, L=S.page, maxW=st.clientWidth-30-(S._cover||0), maxH=st.clientHeight-30;
   const pwCss=Math.min(maxW/per,maxH*BK.asp), phCss=pwCss/BK.asp, cw=pwCss*per, ch=phCss;
@@ -3739,6 +3753,7 @@ const BAND={snd:store.get('nm-band-snd','all'),early:store.get('nm-band-early',t
   click(when,acc){const ac=this.ac,o=ac.createOscillator(),g=ac.createGain(); o.frequency.value=acc?1500:1000; o.type='triangle'; g.gain.setValueAtTime(0.0001,when); g.gain.exponentialRampToValueAtTime(acc?0.5:0.3,when+0.002); g.gain.exponentialRampToValueAtTime(0.0001,when+0.06); o.connect(g).connect(this.out); o.start(when); o.stop(when+0.08)},
   start(at=0,countIn=$('#bandCountIn').checked){
     const d=this.data; if(!d)return;
+    if(S.tool==='key'&&bkAvail()){S.tool='band';syncTools();reconcileKey()} // 키 창을 연 채 시작하면 마디 보기로 돌아가요
     try{this.ac=this.ac||new (window.AudioContext||window.webkitAudioContext)(); this.ac.resume()}catch(e){toast('소리를 낼 수 없어요');return}
     if(S.metOn)metStop(); if(!this.out){this.out=this.ac.createGain(); this.out.gain.value=0.9; this.out.connect(this.ac.destination)}
     const cb=3, lead=countIn?cb*d.beatMs/1000/this.speed:0, now=this.ac.currentTime+0.08; // 시작 전 3·2·1
@@ -3790,7 +3805,7 @@ const BAND={snd:store.get('nm-band-snd','all'),early:store.get('nm-band-early',t
   },
   paint(scroll){ // 지금 마디에 불 켜기 (확대해 있으면 그 마디가 보이게 따라가요)
     const hi=$('#bandHi'), d=this.data; let m=d&&this.mi>=0?d.meas[this.mi]:null;
-    if(m&&bookOn())m=BK.rects[m.u]||null; else if(m&&m.p!==S.page)m=null;
+    if(m&&bookOn())m=BK.rects[m.u]||null; else if(m&&(m.p!==S.page||bkDemo()))m=null; // 시연 사진 악보는 마디 보기에서만 위치가 맞아요
     const ah=$('#bandAhead'), ahead=!m&&this.on&&this.hold&&S.page===this.hold.to; ah.style.display=ahead?'block':'none'; if(ahead)ah.innerHTML='앞 쪽 <b>마지막 줄</b> 치는 중 · 다음 쪽 미리 보기';
     if(!m||S.play!=='band'){hi.style.display='none';return}
     Object.assign(hi.style,{display:'block',left:m.x*100+'%',top:m.y*100+'%',width:m.w*100+'%',height:m.h*100+'%'});
@@ -3811,7 +3826,9 @@ const BAND={snd:store.get('nm-band-snd','all'),early:store.get('nm-band-early',t
     if(!quiet)this.ui();
   },
   seekAt(fx,fy){ // 누른 자리의 마디부터
-    const d=this.data; if(!d)return; const bk=bookOn(); let L;
+    const d=this.data; if(!d)return;
+    if(S.tab==='key'&&bkAvail()){S.tool='band';syncTools();reconcileKey();return} // 키 보기에선 마디 위치가 달라요 → 먼저 마디 보기로
+    const bk=bookOn(); let L;
     if(bk)L=Object.keys(BK.rects).map(u=>{const i=d.meas.findIndex(o=>o.u===+u); return i<0?null:{m:{...BK.rects[u],t:d.meas[i].t},i}}).filter(Boolean); else L=d.meas.map((m,i)=>({m,i})).filter(o=>o.m.p===S.page);
     if(!L.length)return;
     const inBox=L.find(o=>fx>=o.m.x&&fx<=o.m.x+o.m.w&&fy>=o.m.y&&fy<=o.m.y+o.m.h);
