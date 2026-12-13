@@ -1135,7 +1135,8 @@ function afterOpen(){
   S.lastPart=null; const fk=S.fileKey[keyId()]; S.kIdx=fk?fk.idx:0; S.kMinor=fk?fk.minor:false;
   if(S.tab==='key'&&S.tool!=='key')S.tab='turn';
   applyView(); render(); updateKeyUI(); mascot('turn'); keyHint(); metOnOpen();
-  if(!S.play||(S.play!=='band'&&!S.mode)) setTimeout(openModal,300); // 연주모드는 알아서 넘어가니 넘기는 방법을 묻지 않아요 BAND.prepare();
+  if(!S.play||(S.play!=='band'&&!S.mode)) setTimeout(openModal,300); // 연주모드는 알아서 넘어가니 넘기는 방법을 묻지 않아요
+  BAND.prepare();
 }
 function keyHint(){ // 처음 악보를 열면 키 아이콘 옆에 한 번만 알려줘요
   try{if(store.get('nm-keyhint','')||S.tab==='home')return}catch(e){return}
