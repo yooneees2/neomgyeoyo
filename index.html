@@ -3673,10 +3673,11 @@ const BAND={snd:store.get('nm-band-snd','all'),early:store.get('nm-band-early',t
       // 음마다 DOM을 뒤지면 오래 걸려서, 한 번에 훑어 '어느 마디·어느 줄(파트)'인지 표로 만들어 둬요
       const info=new Map(), stIdx=new Map();
       box.querySelectorAll('g.note').forEach(e=>{const st=e.closest('g.staff'), g=e.closest('g.measure'); let k=1; if(st){k=stIdx.get(st); if(!k){k=[...st.parentNode.children].filter(c=>c.classList&&c.classList.contains('staff')).indexOf(st)+1; stIdx.set(st,k)}} info.set(e.id,{s:k,m:g?g.id:''})});
-      const staffOf=id=>(info.get(id)||{s:1}).s, measOf=id=>(info.get(id)||{m:''}).m;
+      const base=id=>String(id).replace(/-rend\d+$/,''); // 도돌이표로 두 번째 연주하는 음·마디는 id 끝에 -rend2가 붙어요 → 악보의 원래 자리로
+      const staffOf=id=>(info.get(base(id))||{s:1}).s, measOf=id=>(info.get(base(id))||{m:''}).m;
       const mo=[]; // 타임맵이 알려 주는 마디 시작 (참고용: 반복·괄호 처리가 어떻든 소리 기준으로 따라가요)
       tm.forEach(ev=>{
-        if(ev.measureOn&&where[ev.measureOn])mo.push({t:ev.tstamp,u:where[ev.measureOn].u});
+        if(ev.measureOn&&where[base(ev.measureOn)])mo.push({t:ev.tstamp,u:where[base(ev.measureOn)].u});
         (ev.on||[]).forEach(id=>{const m=tk.getMIDIValuesForElement(id); if(m&&m.pitch>0){const w=where[measOf(id)]; notes.push({t:ev.tstamp,d:Math.max(60,m.duration),p:m.pitch,s:staffOf(id),u:w?w.u:null})}});
       });
       notes.sort((a,b)=>a.t-b.t);
@@ -3688,7 +3689,7 @@ const BAND={snd:store.get('nm-band-snd','all'),early:store.get('nm-band-early',t
       const put=(u,t)=>meas.push({t,...byU[u]}); let prev=null;
       runs.forEach(r=>{
         if(!prev){for(let u=0;u<r.u;u++){const e=mo.find(m=>m.u===u&&m.t<=r.t); put(u,e?e.t:r.t*u/r.u)}}
-        else if(r.u>prev.u+1){const k=r.u-prev.u; for(let j=1;j<k;j++){const u=prev.u+j, e=mo.find(m=>m.u===u&&m.t>prev.t&&m.t<r.t); put(u,e?e.t:prev.t+(r.t-prev.t)*j/k)}}
+        else if(r.u>prev.u+1){const k=r.u-prev.u; for(let j=1;j<k;j++){const u=prev.u+j, e=mo.find(m=>m.u===u&&m.t>prev.t&&m.t<r.t); if(e)put(u,e.t); else if(!mo.some(m=>m.u===u))put(u,prev.t+(r.t-prev.t)*j/k)}} // 이번에 안 치는 마디(1번 괄호 등)는 건너뛰어요
         put(r.u,r.t); prev=r;
       });
       for(let i=1;i<meas.length;i++)if(!(meas[i].t>=meas[i-1].t))meas[i].t=meas[i-1].t; // 시간이 거꾸로 가는 일이 없게
