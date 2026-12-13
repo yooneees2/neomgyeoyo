@@ -3667,26 +3667,35 @@ const BAND={snd:store.get('nm-band-snd','all'),early:store.get('nm-band-early',t
     // 같은 설정으로 그린 SVG를 화면 밖에 잠깐 놓고 마디 위치·줄(파트)을 재요
     const box=document.createElement('div'); box.style.cssText='position:fixed;left:-20000px;top:0;visibility:hidden;pointer-events:none'; document.body.appendChild(box);
     const pages=[]; for(let i=1;i<=n;i++){const d=document.createElement('div'); d.innerHTML=tk.renderToSVG(i); box.appendChild(d); pages.push(d.querySelector('svg'))}
-    const where={}, meas=[], notes=[]; let U=0;
+    const where={}, meas=[], notes=[]; let U=0, mdur=0;
     try{
       pages.forEach((sv,pi)=>{const R=sv.getBoundingClientRect(); sv.querySelectorAll('g.measure').forEach(g=>{const r=g.getBoundingClientRect(); where[g.id]={u:U++,p:pi+1,x:(r.left-R.left)/R.width,y:(r.top-R.top)/R.height,w:r.width/R.width,h:r.height/R.height}})});
       // 음마다 DOM을 뒤지면 오래 걸려서, 한 번에 훑어 '어느 마디·어느 줄(파트)'인지 표로 만들어 둬요
       const info=new Map(), stIdx=new Map();
       box.querySelectorAll('g.note').forEach(e=>{const st=e.closest('g.staff'), g=e.closest('g.measure'); let k=1; if(st){k=stIdx.get(st); if(!k){k=[...st.parentNode.children].filter(c=>c.classList&&c.classList.contains('staff')).indexOf(st)+1; stIdx.set(st,k)}} info.set(e.id,{s:k,m:g?g.id:''})});
       const staffOf=id=>(info.get(id)||{s:1}).s, measOf=id=>(info.get(id)||{m:''}).m;
-      let cur='';
-      tm.forEach(ev=>{ // 시간은 타임맵의 tstamp 기준 (반복·1·2번 괄호가 있어도 소리와 표시가 같은 시계를 써요)
-        if(ev.measureOn&&where[ev.measureOn]){meas.push({t:ev.tstamp,...where[ev.measureOn]}); cur=ev.measureOn}
-        let first=true;
-        (ev.on||[]).forEach(id=>{const m=tk.getMIDIValuesForElement(id); if(m&&m.pitch>0){notes.push({t:ev.tstamp,d:Math.max(60,m.duration),p:m.pitch,s:staffOf(id)});
-          if(first){first=false; const mid=measOf(id); if(mid&&mid!==cur&&where[mid]){meas.push({t:ev.tstamp,...where[mid]}); cur=mid}} // 마디 알림이 빠진 반복 구간도 음으로 찾아가요
-        }});
+      const mo=[]; // 타임맵이 알려 주는 마디 시작 (참고용: 반복·괄호 처리가 어떻든 소리 기준으로 따라가요)
+      tm.forEach(ev=>{
+        if(ev.measureOn&&where[ev.measureOn])mo.push({t:ev.tstamp,u:where[ev.measureOn].u});
+        (ev.on||[]).forEach(id=>{const m=tk.getMIDIValuesForElement(id); if(m&&m.pitch>0){const w=where[measOf(id)]; notes.push({t:ev.tstamp,d:Math.max(60,m.duration),p:m.pitch,s:staffOf(id),u:w?w.u:null})}});
+      });
+      notes.sort((a,b)=>a.t-b.t);
+      const tp0=(tm.find(e=>e.tempo)||{}).tempo||90, mdd=mo.slice(1).map((m,i)=>m.t-mo[i].t).filter(x=>x>50).sort((a,b)=>a-b); mdur=mdd.length?mdd[mdd.length>>1]:4*60000/tp0;
+      // 표시할 마디는 '지금 나는 소리가 어느 마디 음인가'로 정해요 → 소리와 항상 맞아요 (쉼표만 있는 마디는 앞뒤 사이를 나눠 채워요)
+      const byU=[]; Object.values(where).forEach(w=>{byU[w.u]=w});
+      const runs=[]; let lastU=-1; notes.forEach(n=>{if(n.u!=null&&n.u!==lastU){runs.push({t:n.t,u:n.u}); lastU=n.u}});
+      runs.forEach(r=>{let best=null; mo.forEach(m=>{if(m.u===r.u&&m.t<=r.t+1&&m.t>=r.t-mdur*1.05&&(best==null||m.t>best))best=m.t}); if(best!=null)r.t=best}); // 마디 시작 시각을 아는 곳은 그 시각으로
+      const put=(u,t)=>meas.push({t,...byU[u]}); let prev=null;
+      runs.forEach(r=>{
+        if(!prev){for(let u=0;u<r.u;u++){const e=mo.find(m=>m.u===u&&m.t<=r.t); put(u,e?e.t:r.t*u/r.u)}}
+        else if(r.u>prev.u+1){const k=r.u-prev.u; for(let j=1;j<k;j++){const u=prev.u+j, e=mo.find(m=>m.u===u&&m.t>prev.t&&m.t<r.t); put(u,e?e.t:prev.t+(r.t-prev.t)*j/k)}}
+        put(r.u,r.t); prev=r;
       });
       for(let i=1;i<meas.length;i++)if(!(meas[i].t>=meas[i-1].t))meas[i].t=meas[i-1].t; // 시간이 거꾸로 가는 일이 없게
     }finally{box.remove()}
     if(!meas.length||!notes.length)throw new Error('empty');
-    notes.sort((a,b)=>a.t-b.t); const end=Math.max(...notes.map(o=>o.t+o.d));
-    const tempo=(tm.find(e=>e.tempo)||{}).tempo||90, dd=meas.slice(1).map((m,i)=>m.t-meas[i].t).filter(x=>x>50).sort((a,b)=>a-b), md=dd.length?dd[dd.length>>1]:4*60000/tempo, /* 한 마디 길이: 가운데 값이라 못갖춘마디가 있어도 안 흔들려요 */ beats=Math.max(2,Math.min(6,Math.round(md/(60000/tempo))||4));
+    const end=Math.max(...notes.map(o=>o.t+o.d));
+    const tempo=(tm.find(e=>e.tempo)||{}).tempo||90, md=mdur||4*60000/tempo, /* 한 마디 길이: 가운데 값이라 못갖춘마디가 있어도 안 흔들려요 */ beats=Math.max(2,Math.min(6,Math.round(md/(60000/tempo))||4));
     return OS.band[x.path]={meas,notes,end,tempo,beats,beatMs:md/beats,pages:n};
   },
   async prepare(){ // 악보를 열 때마다: 연주모드면 반주를 미리 준비
