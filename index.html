@@ -1079,7 +1079,7 @@ function afterOpen(){
   S.lastPart=null; const fk=S.fileKey[keyId()]; S.kIdx=fk?fk.idx:0; S.kMinor=fk?fk.minor:false;
   if(S.tab==='key'&&S.tool!=='key')S.tab='turn';
   applyView(); render(); updateKeyUI(); mascot('turn'); keyHint(); metOnOpen();
-  if(!S.mode||!S.play) setTimeout(openModal,300); BAND.prepare();
+  if(!S.play||(S.play!=='band'&&!S.mode)) setTimeout(openModal,300); // 연주모드는 알아서 넘어가니 넘기는 방법을 묻지 않아요 BAND.prepare();
 }
 function keyHint(){ // 처음 악보를 열면 키 아이콘 옆에 한 번만 알려줘요
   try{if(store.get('nm-keyhint','')||S.tab==='home')return}catch(e){return}
@@ -1456,11 +1456,11 @@ function applyMode(){}
 function openModal(){const one=!S.play; $('#mStep1').style.display=one?'':'none'; $('#mStep2').style.display=one?'none':''; $('#modal').style.display='flex'}
 $$('.choice[data-play]').forEach(b=>b.onclick=()=>{
   setPlay(b.dataset.play);
-  if(S.mode){$('#modal').style.display='none'} else {$('#mStep1').style.display='none'; $('#mStep2').style.display=''}
+  if(S.mode||S.play==='band'){$('#modal').style.display='none'} else {$('#mStep1').style.display='none'; $('#mStep2').style.display=''}
 });
 $$('.choice[data-mode]').forEach(b=>b.onclick=()=>{
   S.mode=b.dataset.mode; store.set('nm-mode',S.mode); $('#modal').style.display='none'; applyMode();
-  if(S.mode==='free')toast('음성 스위치를 켜 보세요! "넘겨!" 하면 넘어가요 ');
+  if(S.mode==='free'&&S.play!=='band')toast('음성 스위치를 켜 보세요! "넘겨!" 하면 넘어가요 ');
   if(S.mode==='mouth'){if(S.voice){stopVoice();syncVoice()}toast('화면 탭이나 키보드로 넘겨요. 윙크 넘기기는 곧 만나요 ',3800)}
 });
 
@@ -3569,6 +3569,7 @@ const BAND={snd:store.get('nm-band-snd','all'),early:store.get('nm-band-early',t
     this.on=true; this.a0=at; this.t0=now+lead; this.ni=d.notes.findIndex(n=>n.t>=at); if(this.ni<0)this.ni=d.notes.length;
     if(!d.beatGrid){const g=[]; d.meas.forEach((m,i)=>{const e=i+1<d.meas.length?d.meas[i+1].t:d.end; for(let k=0,t=m.t;t<e-20&&k<16;k++,t+=d.beatMs)g.push({t,a:k===0})}); d.beatGrid=g} // 마디마다 박 위치 (못갖춘마디·반복도 마디 시작에 맞춰요)
     this.bi=d.beatGrid.findIndex(b=>b.t>=at); if(this.bi<0)this.bi=d.beatGrid.length; this.hold=null;
+    let si=0; while(si+1<d.meas.length&&d.meas[si+1].t<=at)si++; this.sRow=this.view(si); // 시작한 줄
     this.timer=setInterval(()=>this.sched(),25); this.sched(); cancelAnimationFrame(this.raf); this.mi=-1; this.tick(); this.ui();
   },
   sched(){
@@ -3583,25 +3584,28 @@ const BAND={snd:store.get('nm-band-snd','all'),early:store.get('nm-band-early',t
   },
   tick2(d,t){
     if(t>=d.end+300){this.stop(); this.at=0; this.done=true; toast('끝까지 쳤어요! 처음부터 다시 하려면 ▶를 눌러요',3000); return}
-    let i=this.mi<0?0:this.mi; if(d.meas[i]&&d.meas[i].t>t)i=0; while(i+1<d.meas.length&&d.meas[i+1].t<=t)i++;
-    if(i!==this.mi&&t>=d.meas[0].t-1){this.mi=i; this.turnFor(i); this.paint(true)}
-    $('#bandMeas').textContent=this.mi>=0&&d.meas[this.mi]?d.meas[this.mi].u+1:1; // 반복해도 악보에 적힌 마디 번호로 $('#bandTime').textContent=fmtT(Math.max(0,t)/1000/this.speed); $('#bandProg').style.width=Math.min(100,t/d.end*100)+'%';
+    const tt=Math.max(t,this.a0); // 3·2·1 세는 동안엔 고른 마디에 불이 들어와 있게
+    let i=this.mi<0?0:this.mi; if(d.meas[i]&&d.meas[i].t>tt)i=0; while(i+1<d.meas.length&&d.meas[i+1].t<=tt)i++;
+    if(i!==this.mi&&tt>=d.meas[0].t-1){this.mi=i; this.turnFor(i); this.paint(true)}
+    $('#bandMeas').textContent=this.mi>=0&&d.meas[this.mi]?d.meas[this.mi].u+1:1; /* 반복해도 악보에 적힌 마디 번호로 */ $('#bandTime').textContent=fmtT(Math.max(0,t)/1000/this.speed); $('#bandProg').style.width=Math.min(100,t/d.end*100)+'%';
   },
   view(i){ // 마디 i가 보이는 쪽(책 모양이면 펼친 첫 쪽)과, 그 쪽의 마지막 줄인지
     const d=this.data, m=d&&d.meas[i]; if(!m)return null;
     if(bookOn()){
       const pg=BK.tk.getPageWithElement(BK.mids[m.u]); if(!(pg>0))return null; const L=BK.per>1&&pg%2===0?pg-1:pg, r=BK.rects[m.u]; let last=false;
       if(r){const side=o=>BK.per>1&&o.x>=0.5, ys=Object.values(BK.rects).filter(o=>side(o)===side(r)).map(o=>o.y); last=(BK.per<2||side(r)||L+1>BK.pages)&&r.y>=Math.max(...ys)-0.02} // 펼침이면 오른쪽 쪽의 마지막 줄만
-      return {pg:L,last};
+      return {pg:L,last,row:r?(BK.per>1&&r.x>=0.5?'R':'L')+Math.round(r.y*50):''};
     }
     if(!d._maxY){d._maxY={}; d.meas.forEach(o=>{d._maxY[o.p]=Math.max(d._maxY[o.p]||0,o.y)})}
-    return {pg:m.p,last:m.y>=d._maxY[m.p]-0.02};
+    return {pg:m.p,last:m.y>=d._maxY[m.p]-0.02,row:'P'+Math.round(m.y*50)};
   },
   turnFor(i){ // 지금 마디가 보이게 넘기되, 쪽의 마지막 줄에 들어서면 다음 쪽을 미리 보여 줘요
     const d=this.data, v=this.view(i); if(!v)return; let pg=v.pg;
     if(this.hold&&this.hold.from===v.pg)pg=this.hold.to; // 이미 미리 넘겼으면 그 줄이 끝날 때까지 유지
     else{this.hold=null;
-      if(this.early&&v.last)for(let j=i+1;j<d.meas.length&&j<i+64;j++){const w=this.view(j); if(!w)break; if(w.pg!==v.pg){if(w.pg>v.pg){pg=w.pg; this.hold={from:v.pg,to:pg}} break} if(!w.last)break} // 반복으로 같은 쪽 위로 돌아가면 안 넘겨요
+      const sv=this.sRow; if(sv&&!(sv.pg===v.pg&&sv.row&&sv.row===v.row))this.sRow=null; // 시작한 줄을 벗어나면 평소대로
+      if(this.sRow){} // 이 줄에서 시작했으면 그 줄은 보여 줘요 (방금 고른 마디가 사라지지 않게)
+      else if(this.early&&v.last)for(let j=i+1;j<d.meas.length&&j<i+64;j++){const w=this.view(j); if(!w)break; if(w.pg!==v.pg){if(w.pg>v.pg){pg=w.pg; this.hold={from:v.pg,to:pg}} break} if(!w.last)break} // 반복으로 같은 쪽 위로 돌아가면 안 넘겨요
     }
     if(pg===S.page)return;
     if(bookOn()){BK.dir=pg>S.page?1:-1; S.page=pg; render()} else {S.page=pg; $('#zoomBox').scrollTo({top:0,left:0,behavior:'instant'}); render()}
@@ -3648,7 +3652,7 @@ function setPlay(v){
   if(v==='band'){if(S.voice){stopVoice();syncVoice();toast('연주모드에선 박자에 맞춰 악보가 알아서 넘어가요. 음성 넘기기는 껐어요',3200)} if(S.doc&&S.doc.type!=='chord'){if(S.tool!=='band')setTool('band'); BAND.prepare()}}
   else{BAND.stop(); BAND.paint(); if(S.tool==='band')closeTool()}
 }
-$$('#playSeg button').forEach(b=>b.onclick=()=>setPlay(b.dataset.play));
+$$('#playSeg button').forEach(b=>b.onclick=()=>{setPlay(b.dataset.play); if(S.play==='solo'&&!S.mode&&S.doc)openModal()}); // 연주로 시작했다가 학습으로 처음 바꾸면 그때 넘기는 방법을 물어요
 document.body.classList.toggle('band',S.play==='band'); $$('#playSeg button').forEach(b=>b.setAttribute('aria-checked',b.dataset.play===(S.play||'solo')));
 $('#bandPlay').onclick=()=>BAND.on?BAND.stop():BAND.start(BAND.at||0);
 $('#bandClick').onchange=e=>{BAND.beat=e.target.checked; store.set('nm-band-beat',BAND.beat); BAND.ui()};
