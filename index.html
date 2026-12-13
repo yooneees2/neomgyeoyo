@@ -1230,7 +1230,7 @@ window.addEventListener('keydown',e=>{
   if(e.key===' '){ // 스페이스: 연주모드의 반주 시작/멈춤. 쪽 넘기기는 방향키
     e.preventDefault(); if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
     if(S.play==='band'&&S.doc&&S.doc.type!=='chord'){if(BAND.data)BAND.on?BAND.stop():BAND.start(BAND.at||0); else toast(BAND.busy?'반주를 준비하고 있어요':'이 악보는 반주가 없어요',1800)}
-    else if(S.doc&&S.doc.type!=='chord')toast('쪽 넘기기는 ← → 방향키예요. 스페이스는 연주모드의 반주 시작·멈춤이에요',2600);
+    else if(S.doc&&S.doc.type!=='chord')S.metOn?metStop():metStart(); // 학습모드: 스페이스로 메트로놈 시작·멈춤
   }
   else if(['ArrowRight','PageDown'].includes(e.key)){e.preventDefault();go(S.page+1)}
   else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();go(S.page-1)}
@@ -3385,15 +3385,15 @@ async function bkEnsure(){ // 확대할 때 처음 한 번: 이 악보의 MusicX
     const x=await BAND.find(); if(!x||id!==S.docId)return false;
     const band=await BAND.build(x); await osVrv();
     const tk=new verovio.toolkit(); tk.setOptions(bkOpts(2100,2970,BK_BASE,60)); if(!(await vrvLoad(tk,x)))throw new Error('load');
-    if(id!==S.docId)return false; BK.pm=band.meas; // PDF에서 마디가 몇 쪽에 있는지
+    if(id!==S.docId)return false; BK.pm=[]; band.meas.forEach(m=>{if(!BK.pm[m.u])BK.pm[m.u]=m}); // PDF에서 마디가 몇 쪽에 있는지 (문서 순서 번호 u)
     let tm=tk.renderToTimemap({includeMeasures:true}); if(typeof tm==='string')tm=JSON.parse(tm);
-    BK.mids=tm.filter(e=>e.measureOn).map(e=>e.measureOn); BK.tk=tk; BK.id=id; BK.sig=''; BK.rects={}; BK.shown=0;
+    BK.mids=[...new Set(tm.filter(e=>e.measureOn).map(e=>e.measureOn))]; /* 문서 순서(반복해도 한 번씩) */ BK.tk=tk; BK.id=id; BK.sig=''; BK.rects={}; BK.shown=0;
     if((S.zoom||1)>1.001||bkDemo()){bkEnter(); render()}
     return true;
   }catch(e){console.warn('책 모양 준비 실패',e); return false}
   finally{if(BK.busy===id)BK.busy=''}
 }
-function bkMeasOfPdfPage(pg){const i=BK.pm?BK.pm.findIndex(m=>m.p===pg):-1; return i>=0?i:0} // PDF 쪽의 첫 마디 번호
+function bkMeasOfPdfPage(pg){const i=BK.pm?BK.pm.findIndex(m=>m&&m.p===pg):-1; return i>=0?i:0} // PDF 쪽의 첫 마디 번호
 function bkEnter(){ // PDF 쪽 → 책 쪽: 보던 쪽의 첫 마디가 있는 쪽으로
   BK.anchor=bkMeasOfPdfPage(S.page); BK.sig=''; S.page=1;
 }
@@ -3491,18 +3491,24 @@ const BAND={data:null,key:'',busy:null,on:false,ac:null,t0:0,a0:0,ni:0,timer:0,r
     // 같은 설정으로 그린 SVG를 화면 밖에 잠깐 놓고 마디 위치·줄(파트)을 재요
     const box=document.createElement('div'); box.style.cssText='position:fixed;left:-20000px;top:0;visibility:hidden;pointer-events:none'; document.body.appendChild(box);
     const pages=[]; for(let i=1;i<=n;i++){const d=document.createElement('div'); d.innerHTML=tk.renderToSVG(i); box.appendChild(d); pages.push(d.querySelector('svg'))}
-    const where={}, meas=[], notes=[];
+    const where={}, meas=[], notes=[]; let U=0;
     try{
-      pages.forEach((sv,pi)=>{const R=sv.getBoundingClientRect(); sv.querySelectorAll('g.measure').forEach(g=>{const r=g.getBoundingClientRect(); where[g.id]={p:pi+1,x:(r.left-R.left)/R.width,y:(r.top-R.top)/R.height,w:r.width/R.width,h:r.height/R.height}})});
+      pages.forEach((sv,pi)=>{const R=sv.getBoundingClientRect(); sv.querySelectorAll('g.measure').forEach(g=>{const r=g.getBoundingClientRect(); where[g.id]={u:U++,p:pi+1,x:(r.left-R.left)/R.width,y:(r.top-R.top)/R.height,w:r.width/R.width,h:r.height/R.height}})});
       const staffOf=id=>{const e=box.querySelector('[id="'+id+'"]'), st=e&&e.closest('g.staff'); if(!st)return 1; return [...st.parentNode.children].filter(c=>c.classList&&c.classList.contains('staff')).indexOf(st)+1};
-      tm.forEach(ev=>{
-        if(ev.measureOn&&where[ev.measureOn])meas.push({t:ev.tstamp,...where[ev.measureOn]});
-        (ev.on||[]).forEach(id=>{const m=tk.getMIDIValuesForElement(id); if(m&&m.pitch>0)notes.push({t:m.time,d:Math.max(60,m.duration),p:m.pitch,s:staffOf(id)})});
+      const measOf=id=>{const e=box.querySelector('[id="'+id+'"]'), g=e&&e.closest('g.measure'); return g?g.id:''};
+      let cur='';
+      tm.forEach(ev=>{ // 시간은 타임맵의 tstamp 기준 (반복·1·2번 괄호가 있어도 소리와 표시가 같은 시계를 써요)
+        if(ev.measureOn&&where[ev.measureOn]){meas.push({t:ev.tstamp,...where[ev.measureOn]}); cur=ev.measureOn}
+        let first=true;
+        (ev.on||[]).forEach(id=>{const m=tk.getMIDIValuesForElement(id); if(m&&m.pitch>0){notes.push({t:ev.tstamp,d:Math.max(60,m.duration),p:m.pitch,s:staffOf(id)});
+          if(first){first=false; const mid=measOf(id); if(mid&&mid!==cur&&where[mid]){meas.push({t:ev.tstamp,...where[mid]}); cur=mid}} // 마디 알림이 빠진 반복 구간도 음으로 찾아가요
+        }});
       });
+      for(let i=1;i<meas.length;i++)if(!(meas[i].t>=meas[i-1].t))meas[i].t=meas[i-1].t; // 시간이 거꾸로 가는 일이 없게
     }finally{box.remove()}
     if(!meas.length||!notes.length)throw new Error('empty');
     notes.sort((a,b)=>a.t-b.t); const end=Math.max(...notes.map(o=>o.t+o.d));
-    const tempo=(tm.find(e=>e.tempo)||{}).tempo||90, md=meas.length>1?meas[1].t-meas[0].t:4*60000/tempo, beats=Math.max(2,Math.min(6,Math.round(md/(60000/tempo))||4));
+    const tempo=(tm.find(e=>e.tempo)||{}).tempo||90, dd=meas.slice(1).map((m,i)=>m.t-meas[i].t).filter(x=>x>50).sort((a,b)=>a-b), md=dd.length?dd[dd.length>>1]:4*60000/tempo, /* 한 마디 길이: 가운데 값이라 못갖춘마디가 있어도 안 흔들려요 */ beats=Math.max(2,Math.min(6,Math.round(md/(60000/tempo))||4));
     return OS.band[x.path]={meas,notes,end,tempo,beats,beatMs:md/beats,pages:n};
   },
   async prepare(){ // 악보를 열 때마다: 연주모드면 반주를 미리 준비
@@ -3522,7 +3528,7 @@ const BAND={data:null,key:'',busy:null,on:false,ac:null,t0:0,a0:0,ni:0,timer:0,r
     $('#bandMsg').textContent=this.busy?'반주를 준비하고 있어요… 처음 한 번은 10초쯤 걸려요':noDoc?'악보를 열면 반주가 나와요':set?'여러 곡 이어보기에선 반주가 안 나와요. 곡을 하나만 열어 주세요':this.err?'반주를 만들지 못했어요. 인터넷 연결을 확인해 주세요':'이 악보는 PDF·사진이라 음 정보가 없어서 반주를 만들 수 없어요. 홈에서 공개 악보(피아노·가곡)를 찾으면 반주가 나와요';
     $('#bandFind').style.display=(!ok&&!this.busy&&!noDoc&&!set)?'':'none'; $('#bandDemo').style.display=(!ok&&!this.busy&&!noDoc&&!set)?'':'none'; $('#bandMet').style.display=(!ok&&!this.busy&&!noDoc)?'':'none';
     this.err=false;
-    if(ok){$('#bandAll').textContent=d.meas.length; $('#bandPlay').textContent=this.on?'❚❚ 멈춤 (Space)':'▶ 반주 시작 (Space)'; $('#bandPlay').setAttribute('aria-pressed',this.on)}
+    if(ok){$('#bandAll').textContent=new Set(d.meas.map(m=>m.u)).size; $('#bandPlay').textContent=this.on?'❚❚ 멈춤 (Space)':'▶ 반주 시작 (Space)'; $('#bandPlay').setAttribute('aria-pressed',this.on)}
     $('#bandSpeed').innerHTML=[0.5,0.75,0.9,1].map(v=>`<button type="button" role="radio" class="chip ${v===this.speed?'on':''}" aria-checked="${v===this.speed}" data-v="${v}">${Math.round(v*100)}%</button>`).join('');
     $$('#bandSpeed .chip').forEach(c=>c.onclick=()=>{const was=this.on, at=this.pos(); this.speed=+c.dataset.v; store.set('nm-band-speed',this.speed); if(was){this.stop();this.start(at,false)} this.ui()});
     $d('#toolBand').classList.toggle('live',this.on);
@@ -3539,8 +3545,8 @@ const BAND={data:null,key:'',busy:null,on:false,ac:null,t0:0,a0:0,ni:0,timer:0,r
     const d=this.data; if(!d)return;
     try{this.ac=this.ac||new (window.AudioContext||window.webkitAudioContext)(); this.ac.resume()}catch(e){toast('소리를 낼 수 없어요');return}
     if(S.metOn)metStop(); if(!this.out){this.out=this.ac.createGain(); this.out.gain.value=0.9; this.out.connect(this.ac.destination)}
-    const lead=countIn?d.beats*d.beatMs/1000/this.speed:0, now=this.ac.currentTime+0.08;
-    if(countIn){for(let b=0;b<d.beats;b++){const w=now+b*d.beatMs/1000/this.speed; this.click(w,b===0); setTimeout(()=>{if(this.on&&this.counting){const c=$('#bandCount'); c.textContent=d.beats-b; c.style.display='flex'}},(w-this.ac.currentTime)*1000)}}
+    const cb=3, lead=countIn?cb*d.beatMs/1000/this.speed:0, now=this.ac.currentTime+0.08; // 시작 전 3·2·1
+    if(countIn){for(let b=0;b<cb;b++){const w=now+b*d.beatMs/1000/this.speed; this.click(w,b===0); setTimeout(()=>{if(this.on&&this.counting){const c=$('#bandCount'); c.textContent=cb-b; c.style.display='flex'}},(w-this.ac.currentTime)*1000)}}
     this.counting=countIn; setTimeout(()=>{this.counting=false; $('#bandCount').style.display='none'},lead*1000+80);
     this.on=true; this.a0=at; this.t0=now+lead; this.ni=d.notes.findIndex(n=>n.t>=at); if(this.ni<0)this.ni=d.notes.length;
     this.timer=setInterval(()=>this.sched(),25); this.sched(); cancelAnimationFrame(this.raf); this.mi=-1; this.tick(); this.ui();
@@ -3551,15 +3557,18 @@ const BAND={data:null,key:'',busy:null,on:false,ac:null,t0:0,a0:0,ni:0,timer:0,r
   },
   tick(){
     if(!this.on)return; const d=this.data, t=this.pos();
-    if(t>=d.end+300){this.stop(); this.at=0; toast('끝까지 쳤어요! 처음부터 다시 하려면 ▶를 눌러요',3000); return}
+    try{this.tick2(d,t)}catch(e){console.warn('따라가기 오류',e)}
+    if(this.on&&!this.done)this.raf=requestAnimationFrame(()=>this.tick()); this.done=false;
+  },
+  tick2(d,t){
+    if(t>=d.end+300){this.stop(); this.at=0; this.done=true; toast('끝까지 쳤어요! 처음부터 다시 하려면 ▶를 눌러요',3000); return}
     let i=this.mi<0?0:this.mi; if(d.meas[i]&&d.meas[i].t>t)i=0; while(i+1<d.meas.length&&d.meas[i+1].t<=t)i++;
-    if(i!==this.mi&&t>=d.meas[0].t-1){this.mi=i; const m=d.meas[i]; if(bookOn())bkFollow(i); else if(m.p!==S.page){S.page=m.p; $('#zoomBox').scrollTo({top:0,left:0,behavior:'instant'}); render()} this.paint(true)}
+    if(i!==this.mi&&t>=d.meas[0].t-1){this.mi=i; const m=d.meas[i]; if(bookOn())bkFollow(m.u); else if(m.p!==S.page){S.page=m.p; $('#zoomBox').scrollTo({top:0,left:0,behavior:'instant'}); render()} this.paint(true)}
     $('#bandMeas').textContent=Math.max(1,this.mi+1); $('#bandTime').textContent=fmtT(Math.max(0,t)/1000/this.speed); $('#bandProg').style.width=Math.min(100,t/d.end*100)+'%';
-    this.raf=requestAnimationFrame(()=>this.tick());
   },
   paint(scroll){ // 지금 마디에 불 켜기 (확대해 있으면 그 마디가 보이게 따라가요)
     const hi=$('#bandHi'), d=this.data; let m=d&&this.mi>=0?d.meas[this.mi]:null;
-    if(m&&bookOn())m=BK.rects[this.mi]||null; else if(m&&m.p!==S.page)m=null;
+    if(m&&bookOn())m=BK.rects[m.u]||null; else if(m&&m.p!==S.page)m=null;
     if(!m||S.play!=='band'){hi.style.display='none';return}
     Object.assign(hi.style,{display:'block',left:m.x*100+'%',top:m.y*100+'%',width:m.w*100+'%',height:m.h*100+'%'});
     if(scroll&&(S.zoom||1)>1.001&&!bookOn())this.follow(m);
@@ -3580,7 +3589,7 @@ const BAND={data:null,key:'',busy:null,on:false,ac:null,t0:0,a0:0,ni:0,timer:0,r
   },
   seekAt(fx,fy){ // 누른 자리의 마디부터
     const d=this.data; if(!d)return; const bk=bookOn(); let L;
-    if(bk)L=Object.keys(BK.rects).map(i=>({m:{...BK.rects[i],t:d.meas[i].t},i:+i})); else L=d.meas.map((m,i)=>({m,i})).filter(o=>o.m.p===S.page);
+    if(bk)L=Object.keys(BK.rects).map(u=>{const i=d.meas.findIndex(o=>o.u===+u); return i<0?null:{m:{...BK.rects[u],t:d.meas[i].t},i}}).filter(Boolean); else L=d.meas.map((m,i)=>({m,i})).filter(o=>o.m.p===S.page);
     if(!L.length)return;
     const inBox=L.find(o=>fx>=o.m.x&&fx<=o.m.x+o.m.w&&fy>=o.m.y&&fy<=o.m.y+o.m.h);
     const o=inBox||L.reduce((b,c)=>{const dc=Math.hypot(fx-(c.m.x+c.m.w/2),fy-(c.m.y+c.m.h/2)), db=Math.hypot(fx-(b.m.x+b.m.w/2),fy-(b.m.y+b.m.h/2)); return dc<db?c:b});
@@ -3589,7 +3598,7 @@ const BAND={data:null,key:'',busy:null,on:false,ac:null,t0:0,a0:0,ni:0,timer:0,r
 };
 function kbHint(){ // 화면 왼쪽 아래 단축키 안내 (모드마다 달라요)
   const h=$('#kbHint'), on=S.doc&&S.doc.type!=='chord'&&S.view!=='chord';
-  h.innerHTML=S.play==='band'?'<span><b>Space</b>반주 시작·멈춤</span><span><b>←</b><b>→</b>쪽 이동</span><span><b>+</b><b>−</b>확대·축소</span>':'<span><b>←</b><b>→</b>다음·이전 쪽 (또는 "넘겨")</span><span><b>+</b><b>−</b>확대·축소</span><span><b>0</b>화면에 맞춤</span>';
+  h.innerHTML=S.play==='band'?'<span><b>Space</b>반주 시작·멈춤</span><span><b>←</b><b>→</b>쪽 이동</span><span><b>+</b><b>−</b>확대·축소</span>':'<span><b>Space</b>메트로놈 시작·멈춤</span><span><b>←</b><b>→</b>다음·이전 쪽 (또는 "넘겨")</span><span><b>+</b><b>−</b>확대·축소</span><span><b>0</b>화면에 맞춤</span>';
   h.style.display=on?'flex':'none';
 }
 function setPlay(v){
