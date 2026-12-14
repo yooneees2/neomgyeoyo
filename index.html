@@ -563,7 +563,7 @@ kbd{background:var(--g1);border:1px solid var(--line2);border-radius:6px;padding
 .score-upload-help{font-size:16px;line-height:1.6;color:var(--g4)}
 .score-upload-format{font-size:14px;color:var(--soft)}
 #newScore{position:absolute;right:18px;top:18px;z-index:5;border:0;background:#fff;color:var(--ink);font:inherit;font-size:14px;font-weight:600;padding:9px 16px;border-radius:999px;box-shadow:0 2px 10px rgba(0,0,0,.08);cursor:pointer}#newScore:hover{background:var(--g1)}body.fs #newScore{display:none!important}#saveLib{position:absolute;right:122px;top:18px;z-index:5;border:0;background:#fff;color:var(--ink);font:inherit;font-size:14px;font-weight:600;padding:9px 16px;border-radius:999px;box-shadow:0 2px 10px rgba(0,0,0,.08);cursor:pointer}#saveLib:hover{background:var(--g1)}#saveLib.done{color:#2f7d4f;cursor:default}body.fs #saveLib{display:none!important}
-#upChoose{position:absolute;inset:6% 12%;z-index:4;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(255,255,255,.96);border:2px dashed var(--red);border-radius:20px;animation:hin .25s var(--ease) backwards}
+#upChoose{position:absolute;inset:6% 12%;z-index:8;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(255,255,255,.96);border:2px dashed var(--red);border-radius:20px;animation:hin .25s var(--ease) backwards}
 #upChoose button{width:min(280px,80%);padding:16px 20px;border:1.5px solid var(--ink);border-radius:999px;background:#fff;font-size:17px;font-weight:600;cursor:pointer;transition:background .15s,color .15s}
 #upChoose button#upFile{background:var(--ink);color:#fff}
 #upChoose button:hover{background:var(--g1)}#upChoose button#upFile:hover{background:#2a2a28}
@@ -1281,7 +1281,7 @@ let rtok=0, rtask=null; const MAXPX=16e6;
 async function render(){
   if(!S.doc||S.doc.type==='chord')return;
   const tok=++rtok, stage=$('#stage');
-  const cover=coverW(); S._cover=cover; $('#zoomBox').style.paddingRight=cover?(cover+15)+'px':''; $('#nextBtn').style.right=cover?(cover+14)+'px':''; // 오른쪽 카드에 가리지 않게
+  const cover=coverW(); S._cover=cover; $('#zoomBox').style.paddingRight=cover?(cover+15)+'px':''; $('#nextBtn').style.right=cover?(cover+14)+'px':''; $('#newScore').style.right=cover?(cover+18)+'px':''; $('#saveLib').style.right=cover?(cover+122)+'px':''; $('#upChoose').style.right=cover?(cover+20)+'px':''; // 오른쪽 카드에 가리지 않게 (새 악보·저장 버튼, 새 악보 메뉴도)
   if(bookOn()){noSpread(); await renderBook(tok); return}
   const maxW=stage.clientWidth-30-cover, maxH=stage.clientHeight-30, z=S.zoom||1;
   const dpr=Math.min(window.devicePixelRatio||1,2), cv=$('#cv');
