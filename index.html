@@ -767,7 +767,7 @@ input.rentitle{font:inherit;font-family:var(--disp);font-size:inherit;border:0;b
   <div class="ihero">
     <h2 id="introTitle">넘겨요!</h2>
     <p class="ilead">양손이 바쁜 연주자를 위한 악보 뷰어예요.<br>연습할 땐 '넘겨' 한마디로, 반주와 함께 칠 땐 박자에 맞춰 알아서 넘어가요.<br>키 바꾸기, 메트로놈, 녹음까지 한곳에서 할 수 있어요.</p>
-    <div class="iacts"><button type="button" class="btn pink" id="introDemo">「캐논」으로 연주모드 보기</button><button type="button" class="btn" id="introGo">악보 찾으러 가기</button></div>
+    <div class="iacts"><button type="button" class="btn pink" id="introGo">악보 찾으러 가기</button></div>
   </div>
 
   <div class="irows">
@@ -2643,9 +2643,6 @@ $('#tabTurn').onclick=()=>{
 $('#tabRec').onclick=()=>{if(S.tab==='rec')return;S.tab='rec';applyView();renderTakes()};
 $('#tabIntro').onclick=()=>{if(S.tab==='intro')return; S.tab='intro'; if(S.view==='chord')exitChord(); else applyView(); window.scrollTo(0,0)};
 $('#introGo').onclick=()=>$('#tabHome').click();
-$('#introDemo').onclick=async()=>{ // 발표용: 공개 악보 「캐논 변주곡」을 연주모드로 바로 열어요
-  try{setPlay('band'); await osLoad(); const x=OS.items.find(i=>i.path==='p/Canon_in_D.mxl'); if(!x)throw 0; osOpen(x,null); await pdDo('open'); setPlay('band')}catch(e){toast('악보를 열지 못했어요. 홈에서 「캐논」을 찾아 주세요')}
-};
 $('#textModeBtn').onclick=enterChord; $('#chordBackBtn').onclick=exitChord;
 $('#chordEditBtn').onclick=()=>{$('#chordText').value=S.chordText;$('#chordEdit').style.display='flex'};
 $('#chordSample').onclick=()=>{$('#chordText').value=SAMPLE};
