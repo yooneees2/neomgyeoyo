@@ -730,7 +730,6 @@ input.rentitle{font:inherit;font-family:var(--disp);font-size:inherit;border:0;b
     <button type="button" class="tl" id="toolKey" data-tool="key" aria-label="키 바꾸기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 20V5M4 9l4-4 4 4M16 4v15M12 15l4 4 4-4"/></svg><span>키</span></button>
     <button type="button" class="tl" id="toolMet" data-tool="met" aria-label="메트로놈"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6l4 18H5L9 3z"/><path d="M12 17l4-9"/></svg><span>메트로놈</span></button>
     <button type="button" class="tl" id="toolRec" data-tool="rec" aria-label="녹음"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span>녹음</span></button>
-    <button type="button" class="tl" id="toolTurn" data-tool="turn" aria-label="넘기는 방법"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg><span>넘기는 법</span></button>
   </nav>
   <button class="btn" id="textModeBtn" style="display:none">코드 텍스트 입력</button>
   <span id="listenPill"><i><b></b><b></b><b></b><b></b></i><span id="pillTxt">듣는 중</span></span>
@@ -1221,6 +1220,7 @@ function afterOpen(){
   if(S.tab==='key'&&S.tool!=='key')S.tab='turn';
   applyView(); render(); updateKeyUI(); mascot('turn'); keyHint(); metOnOpen();
   if(!S.play||(S.play!=='band'&&!S.mode)) setTimeout(openModal,300); // 연주모드는 알아서 넘어가니 넘기는 방법을 묻지 않아요
+  if(S.play&&S.doc&&S.doc.type!=='chord'&&!S.tool)setTool(S.play==='band'?'band':'turn'); // 모드마다 기본 카드: 학습 = 넘기는 방법, 연주 = 박자에 맞춰 쪽 연주
   BAND.prepare();
 }
 function keyHint(){ // 처음 악보를 열면 키 아이콘 옆에 한 번만 알려줘요
@@ -3882,7 +3882,7 @@ function setPlay(v){
   S.play=v; store.set('nm-play',v); kbHint(); document.body.classList.toggle('band',v==='band');
   $$('#playSeg button').forEach(b=>b.setAttribute('aria-checked',b.dataset.play===v));
   if(v==='band'){if(S.voice){stopVoice();syncVoice();toast('연주모드에선 박자에 맞춰 악보가 알아서 넘어가요. 음성 넘기기는 껐어요',3200)} if(S.doc&&S.doc.type!=='chord'){if(S.tool!=='band')setTool('band'); BAND.prepare()}}
-  else{BAND.stop(); BAND.paint(); if(S.tool==='band')closeTool()}
+  else{BAND.stop(); BAND.paint(); if(S.doc&&S.doc.type!=='chord'&&(!S.tool||S.tool==='band')){S.tool=null;setTool('turn')} else if(S.tool==='band')closeTool()} // 학습모드는 넘기는 방법 카드가 기본으로 떠요 (상단 '넘기는 법' 메뉴 대신)
 }
 $$('#playSeg button').forEach(b=>b.onclick=()=>{setPlay(b.dataset.play); if(S.play==='solo'&&!S.mode&&S.doc)openModal()}); // 연주로 시작했다가 학습으로 처음 바꾸면 그때 넘기는 방법을 물어요
 document.body.classList.toggle('band',S.play==='band'); $$('#playSeg button').forEach(b=>b.setAttribute('aria-checked',b.dataset.play===(S.play||'solo')));
