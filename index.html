@@ -718,11 +718,11 @@ input.rentitle{font:inherit;font-family:var(--disp);font-size:inherit;border:0;b
 <header>
   <nav class="hnav" aria-label="주 메뉴">
     <button type="button" class="hlogo mascot" id="hnLogo" data-keep="1" aria-label="넘겨요! 처음으로"><svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M24 44V21l19-4v22" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="19" cy="44" r="6.5" fill="#fff"/><circle cx="38" cy="40" r="6.5" fill="#fff"/></svg></button>
-    <button type="button" class="hl on" id="tabHome">홈</button>
+    <button type="button" class="hl on" id="tabIntro">소개</button>
+    <button type="button" class="hl" id="tabHome">홈</button>
     <button type="button" class="hl" id="tabTurn">악보</button>
     <button type="button" class="hl" id="tabLib">악보함</button>
     <button type="button" class="hl" id="tabRec">녹음함</button>
-    <button type="button" class="hl" id="tabIntro">소개</button>
   </nav>
   <div class="spacer"></div>
   <nav id="tools" aria-label="도구" style="display:none">
@@ -2186,7 +2186,7 @@ $('#trimDlg').addEventListener('keydown',e=>{if(e.key==='Escape'){trimStop();$('
 
 window.addEventListener('unhandledrejection',e=>{const m=String((e.reason&&e.reason.message)||e.reason);if(/SecurityError|Failed to construct 'Worker'|cannot be accessed from origin/i.test(m)){e.preventDefault();console.warn(m);try{toast('이 미리보기 화면에서는 일부 기능(사진·스캔 악보 인식)이 막혀 있어요. HTML 파일을 브라우저에서 직접 열어 주세요',4000)}catch(_){}}});
 /* ---------- 코드 악보 / 키 바꾸기 ---------- */
-S.view='pdf'; S.tab='home'; S.prev=null; S.keyCache={}; S.fileKey={}; S.base=null; S.chordText=store.get('nm-chord',''); S.kIdx=0; S.kMinor=false; S.kOff=0; S.inst=0; S.capo=0;
+S.view='pdf'; S.tab='intro'; S.prev=null; S.keyCache={}; S.fileKey={}; S.base=null; S.chordText=store.get('nm-chord',''); S.kIdx=0; S.kMinor=false; S.kOff=0; S.inst=0; S.capo=0; // 처음 열면 소개부터 (홈은 '악보 찾으러 가기'나 홈 탭으로)
 const NS=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'], NF=['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
 const CH=/^([A-G])([#b]?)((?:maj|min|dim|aug|sus|add|m|M|\+|-|−|°|ø|Δ|△|\d|\(|\)|#|b)*)(?:\/([A-G])([#b]?))?$/;
 const SAMPLE=`# 넘겨요 연습곡 (Key: C)
@@ -2614,7 +2614,7 @@ function applyView(){
   $('#tools').style.display=(home||rec||intro)?'none':'flex'; if(home||rec||intro){S.tool=null;if(S.fs)setFs(false)} syncTools();
   $('#keyUpload').style.display=((key||turn)&&!chord&&!hasDoc)?'flex':'none'; $('#newScore').style.display=((key||turn)&&!chord&&hasDoc)?'':'none';
   {const sb=$('#saveLib'),can=((key||turn)&&!chord&&hasDoc&&(S.doc.type==='pdf'||S.doc.type==='img')&&S.docFilesId===S.docId&&!!S.docFiles&&S.libId!==S.docId); sb.style.display=can?'':'none'} if(hasDoc||chord)upMenu(false);
-  $('#landing').style.display=home?'flex':'none'; $('#libBtn').style.display=home?'none':''; document.body.classList.toggle('home',home||intro); $('main').style.display=(home||intro)?'none':''; $('#intro').style.display=intro?'block':'none'; if(intro&&typeof BAND!=='undefined'&&BAND.on)BAND.stop();
+  $('#landing').style.display=home?'flex':'none'; $('#libBtn').style.display=home?'none':''; document.body.classList.toggle('home',home||intro); $('main').style.display=(home||intro)?'none':''; $('#intro').style.display=intro?'block':'none'; if(intro){try{if(BAND.on)BAND.stop()}catch(_){}} // 처음 열 때(소개)는 BAND가 아직 없어요
   const isSet=!!S.doc&&S.doc.type==='set'&&!chord&&!rec; $('#setSide').style.display=isSet?'flex':'none'; $('main').classList.toggle('hasSet',isSet); if(isSet)renderSetList();
   if(home&&window.__homeReady)homeShown();
   if(chord){$('#paper').style.display='none';$('#playSeg').style.display='none';$('#zoomBox').style.display='none';$('#pager').style.display='none'}
